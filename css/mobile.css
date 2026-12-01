@@ -1918,3 +1918,131 @@
         opacity: 0;
         pointer-events: none;
       }
+
+
+      /* ============================================================
+         V9.7 房源筛选 / POI 筛选 / 结果引导
+         ============================================================ */
+      .m-filterbar {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 2px 0 10px;
+        scrollbar-width: none;
+      }
+
+      .m-filterbar::-webkit-scrollbar { display: none; }
+
+      .m-filterbar button {
+        flex: 0 0 auto;
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, .28);
+        background: rgba(148, 163, 184, .08);
+        color: #cbd5e1;
+        font-size: 12.5px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .m-filterbar button.on {
+        border-color: var(--theme-accent, #38bdf8);
+        color: var(--theme-accent, #38bdf8);
+        background: rgba(56, 189, 248, .12);
+      }
+
+      .lf-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .lf-chip {
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, .25);
+        background: rgba(148, 163, 184, .08);
+        color: #cbd5e1;
+        font-size: 13px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .lf-chip.on {
+        border-color: var(--theme-accent, #38bdf8);
+        color: #fff;
+        background: rgba(56, 189, 248, .18);
+      }
+
+      .poi-filter {
+        position: fixed;
+        top: calc(var(--safe-top, 0px) + 58px);
+        left: 0;
+        right: 0;
+        z-index: 1007;
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 8px 12px;
+        background: linear-gradient(180deg, rgba(11, 18, 32, .92), rgba(11, 18, 32, .6));
+        scrollbar-width: none;
+      }
+
+      .poi-filter::-webkit-scrollbar { display: none; }
+
+      .poi-chip-btn {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, .3);
+        background: rgba(15, 23, 42, .85);
+        color: #cbd5e1;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .poi-chip-btn.on {
+        border-color: var(--theme-accent, #38bdf8);
+        color: #fff;
+      }
+
+      .poi-chip-btn i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: block;
+      }
+
+      .match-coach {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: calc(var(--m-tabh) + var(--m-safe) + 96px);
+        z-index: 1010;
+        max-width: 86vw;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, .97);
+        border: 1px solid var(--theme-accent, #38bdf8);
+        color: #e2e8f0;
+        font-size: 12.5px;
+        line-height: 1.6;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+        display: none;
+      }
+
+      .match-coach.on { display: block; }
+
+      .m-tab-center.pulse .m-center-circle {
+        animation: centerPulse 1.3s ease-in-out infinite;
+      }
+
+      @keyframes centerPulse {
+        0%, 100% { box-shadow: 0 8px 22px rgba(56, 189, 248, .35); }
+        50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, .18), 0 8px 22px rgba(56, 189, 248, .5); }
+      }

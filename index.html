@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#0b1220">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V9.6.0">
+  <meta name="app-version" content="V9.7.0">
   <title>全国房产金融 WebGIS 智能决策仿真系统</title>
   <!-- 🏠 V8.13.0 本地托管：不依赖任何外部 CDN。
        起因：jsdelivr 的 echarts（1MB）实测 25~60 秒，loading 卡在首屏，
@@ -50,13 +50,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V9.6.0</div>
+  <div id="appBadge">V9.7.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V9.6.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V9.7.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -538,6 +538,12 @@
     <div class="m-seg" id="mListSeg" role="tablist">
       <button type="button" class="on" data-seg="used" role="tab">🏠 二手房 <em id="mSegUsedCount">—</em></button>
       <button type="button" data-seg="new" role="tab">🏗 新房户型 <em id="mSegNewCount">—</em></button>
+    </div>
+    <div class="m-filterbar" id="mListFilter">
+      <button type="button" data-lf="district" id="lfDistrict">区域</button>
+      <button type="button" data-lf="price" id="lfPrice">总价</button>
+      <button type="button" data-lf="rooms" id="lfRooms">户型</button>
+      <button type="button" data-lf="sort" id="lfSort">排序</button>
     </div>
     <div id="mPaneUsed">
       <div id="mMatchBox"></div>
