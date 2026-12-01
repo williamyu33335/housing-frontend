@@ -262,16 +262,24 @@
       // V9.4：手机端把楼盘开关做成可拖拽的悬浮球（初始在左侧）
       if (window.innerWidth <= 760) {
         let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+        const stop = (e) => {
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+        };
         toggle.addEventListener("pointerdown", (e) => {
+          stop(e);
           const r = box.getBoundingClientRect();
           ox = r.left; oy = r.top;
           sx = e.clientX; sy = e.clientY;
           dragging = true;
           justDragged = false;
           try { toggle.setPointerCapture(e.pointerId); } catch (_) { }
+          // V9.5：拖悬浮球时锁住地图，别让底图跟着跑
+          try { if (map && map.dragging) map.dragging.disable(); } catch (_) { }
         });
         toggle.addEventListener("pointermove", (e) => {
           if (!dragging) return;
+          stop(e);
           const dx = e.clientX - sx, dy = e.clientY - sy;
           if (Math.abs(dx) + Math.abs(dy) > 8) justDragged = true;
           if (!justDragged) return;
@@ -280,8 +288,13 @@
           box.style.left = left + "px";
           box.style.top = top + "px";
         });
-        toggle.addEventListener("pointerup", () => { dragging = false; });
-        toggle.addEventListener("pointercancel", () => { dragging = false; });
+        const endDrag = (e) => {
+          if (e) stop(e);
+          dragging = false;
+          try { if (map && map.dragging) map.dragging.enable(); } catch (_) { }
+        };
+        toggle.addEventListener("pointerup", endDrag);
+        toggle.addEventListener("pointercancel", endDrag);
       }
       box.querySelectorAll(".band-btn").forEach((btn) => {
         btn.onclick = () => {

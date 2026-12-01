@@ -2587,3 +2587,118 @@
       0%, 100% { opacity: .45; }
       50% { opacity: 1; }
     }
+
+
+    /* ============================================================
+       V9.5 主题色：用户自选，状态栏/页面/卡片跟着变
+       ============================================================ */
+    :root {
+      --theme-bg: #0b1220;
+      --theme-surface: #101b2e;
+      --theme-accent: #38bdf8;
+      --theme-accent-2: #6366f1;
+      --theme-border: rgba(148, 163, 184, .18);
+    }
+
+    html[data-theme="forest"] {
+      --theme-bg: #0b1512;
+      --theme-surface: #10201a;
+      --theme-accent: #34d399;
+      --theme-accent-2: #10b981;
+    }
+
+    html[data-theme="sunset"] {
+      --theme-bg: #17100c;
+      --theme-surface: #241811;
+      --theme-accent: #fb923c;
+      --theme-accent-2: #f43f5e;
+    }
+
+    html[data-theme="ink"] {
+      --theme-bg: #0a0a0b;
+      --theme-surface: #141416;
+      --theme-accent: #a3a3a3;
+      --theme-accent-2: #737373;
+    }
+
+    html[data-theme="rose"] {
+      --theme-bg: #150d12;
+      --theme-surface: #22131b;
+      --theme-accent: #f472b6;
+      --theme-accent-2: #a855f7;
+    }
+
+    html[data-theme] body {
+      background: var(--theme-bg);
+    }
+
+    @media (max-width: 760px) {
+      html[data-theme] .m-screen,
+      html[data-theme] .m-screen-head,
+      html[data-theme] .s-head,
+      html[data-theme] #jwSettings {
+        background: var(--theme-bg);
+      }
+
+      html[data-theme] .m-card,
+      html[data-theme] .m-lcard,
+      html[data-theme] .s-group {
+        background: linear-gradient(180deg, var(--theme-surface), var(--theme-bg));
+        border-color: var(--theme-border);
+      }
+
+      html[data-theme] .m-tab.on {
+        color: var(--theme-accent);
+      }
+
+      html[data-theme] .m-tab.on::before {
+        background: linear-gradient(90deg, var(--theme-accent), var(--theme-accent-2));
+      }
+
+      html[data-theme] .m-btn:not(.plain):not(.ghost) {
+        background: linear-gradient(135deg, var(--theme-accent), var(--theme-accent-2));
+      }
+
+      html[data-theme] .m-sect {
+        border-left-color: var(--theme-accent);
+      }
+
+      html[data-theme] .m-avatar {
+        border-color: var(--theme-accent);
+      }
+    }
+
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .theme-swatch {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, .2);
+      background: rgba(148, 163, 184, .06);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .theme-swatch i {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: block;
+      border: 2px solid rgba(255, 255, 255, .25);
+    }
+
+    .theme-swatch.on {
+      border-color: var(--theme-accent);
+      box-shadow: 0 0 0 1px var(--theme-accent) inset;
+    }

@@ -2,6 +2,56 @@
     (function () {
       "use strict";
 
+      /* ---------- V9.5 主题色 ---------- */
+      const THEMES = [
+        { key: "blue", name: "深空蓝", bg: "#0b1220", accent: "#38bdf8" },
+        { key: "forest", name: "松林绿", bg: "#0b1512", accent: "#34d399" },
+        { key: "sunset", name: "落日橙", bg: "#17100c", accent: "#fb923c" },
+        { key: "ink", name: "石墨黑", bg: "#0a0a0b", accent: "#a3a3a3" },
+        { key: "rose", name: "玫瑰紫", bg: "#150d12", accent: "#f472b6" }
+      ];
+
+      function currentTheme() {
+        try { return localStorage.getItem("jw_theme") || "blue"; } catch (_) { return "blue"; }
+      }
+
+      function applyTheme(key, save) {
+        const t = THEMES.find((x) => x.key === key) || THEMES[0];
+        document.documentElement.dataset.theme = t.key;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", t.bg);
+        if (save !== false) {
+          try { localStorage.setItem("jw_theme", t.key); } catch (_) { }
+        }
+        try {
+          if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.StatusBar) {
+            Capacitor.Plugins.StatusBar.setBackgroundColor({ color: t.bg });
+          }
+        } catch (_) { }
+        const nameEl = document.getElementById("sThemeName");
+        if (nameEl) nameEl.textContent = t.name;
+        document.querySelectorAll("[data-theme-pick]").forEach((b) => {
+          b.classList.toggle("on", b.getAttribute("data-theme-pick") === t.key);
+        });
+      }
+
+      applyTheme(currentTheme(), false);
+
+      function openThemePicker() {
+        const cur = currentTheme();
+        showJwModal("<h3>主题颜色</h3><p class=\"m-sub\">状态栏、页面底色和按钮会一起变，选完自动保存。</p>" +
+          '<div class="theme-grid">' + THEMES.map((t) =>
+            '<button type="button" class="theme-swatch' + (t.key === cur ? " on" : "") +
+            '" data-theme-pick="' + t.key + '"><i style="background:' + t.accent + '"></i>' + t.name + "</button>").join("") +
+          "</div>");
+        document.querySelectorAll("#jwModal [data-theme-pick]").forEach((b) => {
+          b.onclick = function () {
+            applyTheme(b.getAttribute("data-theme-pick"), true);
+            document.querySelectorAll("#jwModal [data-theme-pick]").forEach((x) => x.classList.toggle("on", x === b));
+          };
+        });
+      }
+
       const MQ = window.matchMedia("(max-width: 760px)");
       const body = document.body;
       const $ = (id) => document.getElementById(id);
@@ -700,6 +750,128 @@
       let highlightMarker = null;
       let lpReturnToMatch = false;
 
+      /* ---------- V9.5 房源周边 POI（真坐标，画到地图上） ---------- */
+      let poiLayer = null;
+
+      const POI_KINDS = [
+        { key: "metro", label: "地铁", color: "#38bdf8", test: (t) => /地铁|轻轨/.test(t) },
+        { key: "school", label: "学校", color: "#fbbf24", test: (t) => /学校|小学|中学|幼儿园|教育/.test(t) },
+        { key: "hospital", label: "医院", color: "#f87171", test: (t) => /医院|诊所|医疗/.test(t) },
+        { key: "mall", label: "商场", color: "#a78bfa", test: (t) => /商场|购物|超市|市场/.test(t) },
+        { key: "park", label: "公园", color: "#34d399", test: (t) => /公园|广场|景点|休闲|体育/.test(t) },
+        { key: "food", label: "餐饮", color: "#fb923c", test: (t) => /餐饮|美食|饭店|餐厅|咖啡/.test(t) },
+        { key: "life", label: "生活", color: "#22d3ee", test: (t) => /生活服务|公司|商务|金融|维修|汽车/.test(t) }
+      ];
+
+      function poiKind(typeText) {
+        const t = String(typeText || "");
+        return POI_KINDS.find((k) => k.test(t)) || { key: "other", label: "其他", color: "#22d3ee" };
+      }
+
+      function clearPoi() {
+        if (poiLayer && map && map.hasLayer(poiLayer)) {
+          try { map.removeLayer(poiLayer); } catch (_) { }
+        }
+        poiLayer = null;
+        const box = document.getElementById("lpPoiLive");
+        if (box) box.innerHTML = "";
+      }
+
+      function drawPoi(items, x) {
+        if (!map || !items || !items.length) return;
+        if (poiLayer && map.hasLayer(poiLayer)) map.removeLayer(poiLayer);
+        poiLayer = L.layerGroup();
+        items.forEach((p) => {
+          if (!isFinite(Number(p.lat)) || !isFinite(Number(p.lng))) return;
+          const k = poiKind(p.type);
+          const m = L.circleMarker(mapLL(Number(p.lat), Number(p.lng)), {
+            radius: 7, color: "#0b1220", weight: 1.5,
+            fillColor: k.color, fillOpacity: 0.9
+          });
+          m.bindTooltip(esc(p.name || k.label) + (p.distance ? " · " + p.distance + " 米" : ""), {
+            direction: "top", className: "poi-tip"
+          });
+          m.addTo(poiLayer);
+        });
+        poiLayer.addTo(map);
+      }
+
+      function renderPoiSummary(items, x) {
+        const box = document.getElementById("lpPoiLive");
+        if (!box) return;
+        if (!items || !items.length) {
+          box.innerHTML = '<div class="lp-note">这一带没有取到 POI 明细；地图上只保留房源位置。</div>';
+          return;
+        }
+        const counts = {};
+        items.forEach((p) => {
+          const k = poiKind(p.type);
+          counts[k.key] = counts[k.key] || { label: k.label, color: k.color, n: 0 };
+          counts[k.key].n += 1;
+        });
+        const chips = Object.values(counts).map((c) =>
+          '<span class="poi-chip"><i style="background:' + c.color + '"></i>' + c.label + " " + c.n + "</span>").join("");
+        box.innerHTML =
+          '<div class="lp-sec">地图上的周边 <span class="poi-hint">共 ' + items.length + " 个点</span></div>" +
+          '<div class="poi-chips">' + chips + "</div>" +
+          '<div class="lp-note">圆点就是周边设施的真实坐标，点一下看名字和距离；直线距离，不是步行时间。</div>';
+      }
+
+      async function loadPoiFor(x) {
+        const box = document.getElementById("lpPoiLive");
+        if (box) box.innerHTML = '<div class="lp-note">正在取周边 POI…</div>';
+        const ha = window.HousingApp || {};
+        const host = ha.apiHost || "";
+        if (!isFinite(Number(x.lat)) || !isFinite(Number(x.lng)) || !Number(x.lat) || !Number(x.lng)) {
+          if (box) box.innerHTML = '<div class="lp-note">这套房只有区位坐标，不画假点；周边数据请看上面按区中心量的结果。</div>';
+          return;
+        }
+        try {
+          const res = await fetch(host + "/api/poi/around?lat=" + Number(x.lat) + "&lng=" + Number(x.lng) + "&radius=1500&limit=25", {
+            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
+          });
+          const json = await res.json();
+          if (!json || !json.ok) {
+            if (box) box.innerHTML = '<div class="lp-note">周边 POI 暂时取不到（' + esc((json && json.message) || "后端未升级") + '）。</div>';
+            return;
+          }
+          renderPoiSummary(json.items, x);
+          drawPoi(json.items, x);
+        } catch (e) {
+          if (box) box.innerHTML = '<div class="lp-note">周边 POI 暂时取不到（网络或后端未升级）。</div>';
+        }
+      }
+
+      async function loadCommuteFor(x) {
+        const box = document.getElementById("lpRoute");
+        if (!box) return;
+        const ha = window.HousingApp || {};
+        const city = ha.currentCity || null;
+        if (!city || !isFinite(Number(x.lat)) || !isFinite(Number(x.lng)) || !Number(x.lat)) return;
+        const host = ha.apiHost || "";
+        box.innerHTML = '<div class="lp-note">正在算到市中心的通勤…</div>';
+        try {
+          const res = await fetch(host + "/api/commute?from_lat=" + Number(x.lat) + "&from_lng=" + Number(x.lng) +
+            "&to_lat=" + Number(city.lat) + "&to_lng=" + Number(city.lng), {
+            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
+          });
+          const json = await res.json();
+          if (!json || !json.ok) {
+            box.innerHTML = '<div class="lp-note">路网通勤暂时取不到（' + esc((json && json.message) || "后端未升级") + "）。</div>";
+            return;
+          }
+          const km = (Number(json.distance_m) / 1000).toFixed(1);
+          const min = Math.max(1, Math.round(Number(json.duration_s) / 60));
+          const peak = Math.max(1, Math.round(min * 1.45));
+          box.innerHTML = '<div class="lp-route">约 ' + km + " 公里 · 现在 " + min + " 分钟" +
+            (json.traffic_lights ? " · " + json.traffic_lights + " 个红绿灯" : "") + "</div>" +
+            '<div class="lp-note">早高峰约 ' + peak + " 分钟（按 ×1.45 估算，不是实测）。耗时来自高德驾车路径规划，" +
+            "按当前实时路况算。</div>";
+        } catch (_) {
+          box.innerHTML = '<div class="lp-note">路网通勤暂时取不到。</div>';
+        }
+      }
+
       function highlightListing(x) {
         clearHighlight(false);
         if (!map) return;
@@ -734,6 +906,7 @@
       function closeListingPage() {
         const page = document.getElementById("listingPage");
         if (page) page.classList.remove("on");
+        clearPoi();
         document.body.classList.remove("listing-open");
         clearHighlight(true);
         // 是从匹配面板点进来的，就回到面板；否则什么都不做
@@ -1026,6 +1199,8 @@
           "</div>" +
           quickPayHtml(x) +
           (poiRows ? '<div class="lp-sec">周边（直线距离）</div><div class="lp-poi">' + poiRows + "</div>" : "") +
+          '<div id="lpPoiLive"></div>' +
+          (x._huxing ? "" : '<div class="lp-sec">通勤（到市中心）</div><div id="lpRoute"></div>') +
           '<div class="lp-note">' + poiSource + "</div>" +
           (x._huxing
             ? '<div class="lp-note">这是新房在售户型：参考总价是页面标价，不是成交价；面积是建面，套内按 22% 公摊估算。</div>'
@@ -1064,6 +1239,8 @@
         const page = document.getElementById("listingPage");
         if (page) page.classList.add("on");
         document.body.classList.add("listing-open");
+        loadPoiFor(x);
+        loadCommuteFor(x);
       }
 
       // 详情页的返回/关闭/点遮罩关闭，只绑一次
@@ -1513,7 +1690,7 @@
           p.id = "jwSettings";
           document.body.appendChild(p);
         }
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.4.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.5.0";
         const collectOn = !(window.JWCollect && !window.JWCollect.enabled());
         p.innerHTML =
           '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
@@ -1521,6 +1698,7 @@
           '<div class="s-group">' +
           '<div class="s-row"><span>通知与提醒</span><small>即将开放</small></div>' +
           '<div class="s-row"><span>账号与安全</span><small>本地用户 · 未登录</small></div>' +
+          '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">深空蓝</small></button>' +
           '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
           "</div>" +
           '<div class="s-group">' +
@@ -1557,6 +1735,7 @@
           btn.onclick = function () {
             const act = btn.getAttribute("data-set");
             if (act === "back") { closeSettings(); return; }
+            if (act === "theme") { openThemePicker(); return; }
             if (act === "guide") {
               closeSettings();
               if (window.JWOnboarding) window.JWOnboarding.open();
@@ -1611,7 +1790,7 @@
         const ha = window.HousingApp || {};
         const city = ha.currentCity || null;
         const res = ha.currentResult || null;
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.4.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.5.0";
         const prof = getProfile();
         const favs = readList(LS_FAV);
         const his = readList(LS_HIS);

@@ -1574,3 +1574,118 @@
 
       .cmp-row span { color: #94a3b8; }
       .cmp-row b { color: #e2e8f0; font-weight: 600; text-align: right; }
+
+
+      /* ============================================================
+         V9.5 安全区（网页自己算）+ 主题色
+         状态栏那一块 = body 的 --theme-bg，所以永远是实心的主题色
+         ============================================================ */
+      html.css-safe #map {
+        top: var(--safe-top) !important;
+      }
+
+      html.css-safe #leftPanel,
+      html.css-safe #rightPanel {
+        top: var(--safe-top) !important;
+      }
+
+      html.css-safe .m-screen {
+        top: var(--safe-top) !important;
+      }
+
+      html.css-safe #mMapChrome {
+        top: calc(var(--safe-top) + 10px) !important;
+      }
+
+      html.css-safe #matchOverlay,
+      html.css-safe .listing-page,
+      html.css-safe #jwSettings {
+        top: var(--safe-top) !important;
+      }
+
+      html.css-safe #appBadge {
+        bottom: calc(var(--safe-bottom) + 34px) !important;
+      }
+
+
+      /* V9.5 POI 图层与通勤 */
+      .poi-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0;
+      }
+
+      .poi-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 9px;
+        border-radius: 9px;
+        background: rgba(148, 163, 184, .1);
+        font-size: 12px;
+        color: #cbd5e1;
+      }
+
+      .poi-chip i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: block;
+      }
+
+      .poi-hint {
+        margin-left: 6px;
+        font-size: 11px;
+        font-weight: 400;
+        color: #94a3b8;
+      }
+
+      .lp-route {
+        margin: 6px 0;
+        font-size: 18px;
+        font-weight: 800;
+        color: #e2e8f0;
+      }
+
+      .poi-tip {
+        background: rgba(15, 23, 42, .92) !important;
+        border: 1px solid rgba(148, 163, 184, .35) !important;
+        color: #e2e8f0 !important;
+        font-size: 11.5px !important;
+        box-shadow: none !important;
+      }
+
+      .poi-tip::before {
+        border-top-color: rgba(15, 23, 42, .92) !important;
+      }
+
+
+      /* css-safe 模式下，容器已经被 top 偏移过，内部不要再重复加 safe-top */
+      html.css-safe .m-screen {
+        padding-top: 14px !important;
+      }
+
+      html.css-safe .s-head {
+        padding-top: 10px !important;
+      }
+
+      html.css-safe .lp-head {
+        padding-top: 14px !important;
+      }
+
+      html.css-safe #matchPanel {
+        padding-top: 14px !important;
+      }
+
+
+      /* 房源详情打开时，把地图上的控件/提示全部藏起来，避免盖在详情上 */
+      body.listing-open #mMapChrome,
+      body.listing-open #mapHint,
+      body.listing-open .leaflet-control-container,
+      body.listing-open .basemap-pill,
+      body.listing-open .layer-switch-btn,
+      body.listing-open #layerSwitchBtn,
+      body.listing-open .project-layer-ctl {
+        display: none !important;
+      }
