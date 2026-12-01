@@ -391,6 +391,7 @@
       }
 
       body[data-mtab="list"] #mScreenList,
+      body[data-mtab="msg"] #mScreenMsg,
       body[data-mtab="me"] #mScreenMe {
         display: block;
       }
@@ -1688,4 +1689,232 @@
       body.listing-open #layerSwitchBtn,
       body.listing-open .project-layer-ctl {
         display: none !important;
+      }
+
+
+      /* ============================================================
+         V9.6 五格导航 + 中央弧形三功能 + 消息
+         ============================================================ */
+      #mTabBar {
+        overflow: visible;
+      }
+
+      .m-tab-center {
+        position: relative;
+        flex: 1;
+      }
+
+      .m-center-circle {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        margin-top: -22px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--theme-accent, #38bdf8), var(--theme-accent-2, #6366f1));
+        color: #fff;
+        font-size: 24px;
+        font-weight: 700;
+        box-shadow: 0 8px 22px rgba(56, 189, 248, .35);
+        border: 3px solid #0b1220;
+      }
+
+      .m-center-label {
+        font-size: 10.5px;
+        color: #8ea0b8;
+        margin-top: 1px;
+      }
+
+      #mArc {
+        position: fixed;
+        left: 50%;
+        bottom: calc(var(--m-tabh) + var(--m-safe) + 8px);
+        width: 0;
+        height: 0;
+        z-index: 1001;
+        display: none;
+      }
+
+      body.arc-open #mArc {
+        display: block;
+      }
+
+      .m-arc-btn {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 66px;
+        height: 66px;
+        transform: translate(-50%, 0) scale(.6);
+        opacity: 0;
+        pointer-events: none;
+        border-radius: 50%;
+        border: 1px solid rgba(148, 163, 184, .3);
+        background: linear-gradient(180deg, #16233a, #0e1726);
+        color: #e2e8f0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        font-size: 10.5px;
+        font-family: inherit;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, .45);
+        transition: transform .18s ease, opacity .18s ease;
+      }
+
+      .m-arc-btn i {
+        font-style: normal;
+        font-size: 20px;
+      }
+
+      body.arc-open .m-arc-btn {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      body.arc-open .m-arc-btn[data-arc="sim"] {
+        transform: translate(-50%, -88px) scale(1);
+      }
+
+      body.arc-open .m-arc-btn[data-arc="result"] {
+        transform: translate(calc(-50% - 80px), -44px) scale(1);
+      }
+
+      body.arc-open .m-arc-btn[data-arc="match"] {
+        transform: translate(calc(-50% + 80px), -44px) scale(1);
+      }
+
+      .m-arc-btn:active {
+        filter: brightness(1.2);
+      }
+
+      .m-dot {
+        position: absolute;
+        top: 6px;
+        right: 22px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #ef4444;
+      }
+
+      /* 消息列表 */
+      .m-msg {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px;
+        margin-bottom: 10px;
+        border-radius: 14px;
+        background: linear-gradient(180deg, var(--theme-surface, #101b2e), var(--theme-bg, #0b1220));
+        border: 1px solid rgba(148, 163, 184, .16);
+      }
+
+      .m-msg .ic {
+        width: 40px;
+        height: 40px;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        background: rgba(148, 163, 184, .12);
+        font-size: 19px;
+      }
+
+      .m-msg .main { flex: 1; min-width: 0; }
+      .m-msg .main b { display: block; font-size: 14px; color: #f1f5f9; }
+      .m-msg .main p { margin: 3px 0 0; font-size: 12px; line-height: 1.6; color: #94a3b8; }
+      .m-msg .time { flex: 0 0 auto; font-size: 10.5px; color: #64748b; }
+
+      /* 房源详情打开时，匹配覆盖层也只占导航以上，不再霸屏 */
+      @media (max-width: 760px) {
+        #matchOverlay {
+          bottom: calc(var(--m-tabh) + var(--m-safe)) !important;
+          z-index: 900 !important;
+        }
+
+        #matchPanel {
+          height: 100% !important;
+          max-height: 100% !important;
+          padding-top: 14px;
+        }
+
+        /* 参数 / 房源 / 我的 / 消息 的标题贴到安全区，和推演报告一样无缝 */
+        html.css-safe .m-screen {
+          padding-top: 0 !important;
+        }
+
+        .m-screen-head {
+          margin: 0 -14px;
+          padding: 14px 14px 8px;
+          background: var(--theme-bg, #0b1220);
+        }
+
+        .panel-head {
+          padding-top: 10px !important;
+          margin-top: 0 !important;
+          background: var(--theme-bg, #0b1220);
+        }
+      }
+
+
+      /* V9.6 房源详情里的"去地图看周边"与返回条 */
+      .lp-poi-map {
+        width: 100%;
+        margin: 10px 0 4px;
+        padding: 10px;
+        border-radius: 12px;
+        border: 1px dashed var(--theme-accent, #38bdf8);
+        background: rgba(56, 189, 248, .08);
+        color: var(--theme-accent, #38bdf8);
+        font-size: 13px;
+        font-weight: 700;
+        font-family: inherit;
+        cursor: pointer;
+      }
+
+      .poi-back-bar {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        top: calc(var(--safe-top, 0px) + 10px);
+        bottom: auto;
+        z-index: 1006;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, .96);
+        border: 1px solid var(--theme-accent, #38bdf8);
+        color: #e2e8f0;
+        font-size: 13px;
+        font-family: inherit;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+      }
+
+
+      /* V9.6：非地图 Tab 时，地图上的提示/底图切换/楼层球一律藏起来 */
+      body[data-mtab="msg"] #mapHint,
+      body[data-mtab="list"] #mapHint,
+      body[data-mtab="me"] #mapHint {
+        display: none !important;
+      }
+
+      body[data-mtab]:not([data-mtab="map"]) .layer-switch-btn,
+      body[data-mtab]:not([data-mtab="map"]) .project-layer-ctl,
+      body[data-mtab]:not([data-mtab="map"]) #mMapChrome {
+        display: none !important;
+      }
+
+      #mArc {
+        z-index: 1005;
+      }
+
+
+      body.poi-focus #mapHint {
+        display: none !important;
+      }
+
+      body.arc-open .layer-switch-btn {
+        opacity: 0;
+        pointer-events: none;
       }

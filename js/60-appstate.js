@@ -38,6 +38,8 @@
        为什么用 sticky 而不是 fixed：fixed 要算面板宽度，一旦窗口 resize、
        或者结果视图把面板从 820 加宽到 1180，它就会错位；sticky 天生跟着容器走。 */
     function ensureMatchDock() {
+      // V9.6：手机端匹配入口移到中央弧形，不再在结果页顶部放横条/红球
+      if (window.innerWidth <= 760) return;
       const rp = document.getElementById("rightPanel");
       if (!rp || document.getElementById("matchDock")) return;
       const dock = document.createElement("button");
@@ -254,9 +256,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V9.5.0 · ${src}`;
+          if (badge) badge.textContent = `V9.6.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V9.5.0 · ${src}`;
+          if (chip) chip.textContent = `V9.6.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");

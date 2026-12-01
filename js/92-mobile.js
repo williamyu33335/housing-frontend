@@ -98,7 +98,10 @@
         const ov = document.getElementById("matchOverlay");
         if (ov) ov.classList.remove("on");
         // V9.4：详情页只属于「房源」Tab，切走就关；设置页同理
-        try { closeListingPage(); } catch (_) { }
+        // V9.6：去地图看周边时允许保留 POI（keepPoi）
+        if (!(opts && opts.keepPoi)) {
+          try { closeListingPage(); } catch (_) { }
+        }
         try { closeSettings(); } catch (_) { }
         try { const m = document.getElementById("jwModal"); if (m) m.classList.remove("on"); } catch (_) { }
         if (!isMobile()) return;
@@ -114,11 +117,103 @@
         paintTabs();
         if (name === "list") ensureListings();
         if (name === "me") renderMe();
+        if (name === "msg") renderMsg();
         bumpViz();
         if (!(opts && opts.silent)) {
           const el = name === "list" ? $("mScreenList") : (name === "me" ? $("mScreenMe") : null);
           if (el && name !== tab) el.scrollTop = 0;
         }
+      }
+
+      /* ---------- V9.6 中央弧形：推演 / 推演结果 / 推荐匹配 ---------- */
+      function hasResult() {
+        return !!(window.HousingApp && window.HousingApp.currentResult);
+      }
+
+      function setArc(open) {
+        document.body.classList.toggle("arc-open", !!open);
+        const icon = $("mCenterIcon");
+        if (icon) icon.textContent = open ? "－" : "＋";
+      }
+
+      function needResultModal(title) {
+        showJwModal("<h3>" + title + "</h3>" +
+          '<p class="m-sub">你还没有跑过推演，暂时没有可以匹配的方案。' +
+          "先去「推演」填一次收入、存款和目标房价，这里才会长出属于你的推荐。</p>" +
+          '<div class="m-actions" style="margin-top:14px;">' +
+          '<button type="button" class="m-btn" id="jwGoSim">去推演</button></div>');
+        const b = document.getElementById("jwGoSim");
+        if (b) b.onclick = function () {
+          document.getElementById("jwModal").classList.remove("on");
+          setArc(false);
+          setTab("sim");
+          setScreen("params");
+        };
+      }
+
+      function openMatchIfReady() {
+        if (!hasResult()) { needResultModal("推荐房源匹配"); return; }
+        setArc(false);
+        openMatchPanel();
+      }
+
+      function showResultIfReady() {
+        if (!hasResult()) { needResultModal("推演结果"); return; }
+        setArc(false);
+        setTab("sim");
+        setScreen("result");
+      }
+
+      (function bindArc() {
+        const center = $("mCenterBtn");
+        if (center) {
+          center.onclick = function () {
+            setArc(!document.body.classList.contains("arc-open"));
+          };
+        }
+        document.querySelectorAll("#mArc [data-arc]").forEach(function (b) {
+          b.onclick = function () {
+            const act = b.getAttribute("data-arc");
+            if (act === "sim") { setArc(false); setTab("sim"); setScreen("params"); }
+            else if (act === "result") showResultIfReady();
+            else if (act === "match") openMatchIfReady();
+          };
+        });
+        // 默认展开：让第一次用的人一眼看到三个主功能
+        setArc(true);
+      })();
+
+      /* ---------- V9.6 消息 ---------- */
+      function renderMsg() {
+        const box = $("mMsgBody");
+        if (!box) return;
+        const res = (window.HousingApp && window.HousingApp.currentResult) || null;
+        const best = res && res.top_comprehensive && res.top_comprehensive[0];
+        const rows = [
+          {
+            ic: "🔔", title: "系统通知", time: "刚刚",
+            text: "V9.6 已更新：底部中间是主要功能（推演 / 推演结果 / 推荐匹配），点击即可展开。"
+          },
+          {
+            ic: "🏠", title: "房源动态", time: "",
+            text: best
+              ? "你上次推演推荐「租 " + best.rent_year + " 年 · 贷 " + best.loan_year + " 年」，去看看匹配到的房子吧。"
+              : "还没有推演记录。完成一次推演后，这里会提示匹配到的新房源。"
+          },
+          {
+            ic: "💬", title: "经纪人来信", time: "",
+            text: "还没有对话。等接入真实经纪人和交易流程后，这里就是你和对方沟通的地方。"
+          },
+          {
+            ic: "🧾", title: "交易提醒", time: "",
+            text: "看房预约、首付节点、贷款进度，后续会在这里提醒你。"
+          }
+        ];
+        box.innerHTML = rows.map((r) =>
+          '<div class="m-msg"><div class="ic">' + r.ic + "</div><div class=\"main\"><b>" +
+          esc(r.title) + "</b><p>" + esc(r.text) + "</p></div>" +
+          (r.time ? '<span class="time">' + esc(r.time) + "</span>" : "") + "</div>").join("") +
+          '<p class="m-sub" style="margin-top:14px;">消息功能刚起步：先把入口留出来，后面接真实经纪人和交易通知。</p>';
       }
 
       function setScreen(s) {
@@ -752,6 +847,8 @@
 
       /* ---------- V9.5 房源周边 POI（真坐标，画到地图上） ---------- */
       let poiLayer = null;
+      let poiCircle = null;
+      let poiFocusListing = null;
 
       const POI_KINDS = [
         { key: "metro", label: "地铁", color: "#38bdf8", test: (t) => /地铁|轻轨/.test(t) },
@@ -872,6 +969,50 @@
         }
       }
 
+      function removePoiCircle() {
+        if (poiCircle && poiLayer && poiLayer.hasLayer && poiLayer.hasLayer(poiCircle)) {
+          try { poiLayer.removeLayer(poiCircle); } catch (_) { }
+        }
+        poiCircle = null;
+      }
+
+      function showPoiBackBar() {
+        let bar = document.getElementById("poiBackBar");
+        if (!bar) {
+          bar = document.createElement("button");
+          bar.type = "button";
+          bar.id = "poiBackBar";
+          bar.className = "poi-back-bar";
+          bar.textContent = "← 返回房源详情";
+          document.body.appendChild(bar);
+        }
+        bar.onclick = function () {
+          document.body.classList.remove("poi-focus");
+          if (poiFocusListing) openListingDetailByData(poiFocusListing);
+        };
+      }
+
+      /** V9.6：从详情跳到地图，以房源为圆心画 1.5 公里圆并保留 POI */
+      function focusPoiOnMap(x) {
+        poiFocusListing = x;
+        document.body.classList.add("poi-focus");
+        setTab("map", { keepPoi: true });
+        closeListingPage(true);
+        if (!map) return;
+        const lat = Number(x.lat), lng = Number(x.lng);
+        if (isFinite(lat) && isFinite(lng) && lat && lng) {
+          map.flyTo(mapLL(lat, lng), 14, { duration: 0.9 });
+          if (poiLayer) {
+            removePoiCircle();
+            poiCircle = L.circle(mapLL(lat, lng), {
+              radius: 1500, color: getComputedStyle(document.documentElement).getPropertyValue("--theme-accent").trim() || "#38bdf8",
+              weight: 2, opacity: 0.9, fillColor: "#38bdf8", fillOpacity: 0.08
+            }).addTo(poiLayer);
+          }
+        }
+        showPoiBackBar();
+      }
+
       function highlightListing(x) {
         clearHighlight(false);
         if (!map) return;
@@ -903,10 +1044,17 @@
         }
       }
 
-      function closeListingPage() {
+      function closeListingPage(keepPoi) {
         const page = document.getElementById("listingPage");
         if (page) page.classList.remove("on");
-        clearPoi();
+        document.body.classList.remove("listing-open");
+        document.body.classList.remove("poi-focus");
+        if (!keepPoi) {
+          clearPoi();
+          poiFocusListing = null;
+          const bar = document.getElementById("poiBackBar");
+          if (bar) bar.remove();
+        }
         document.body.classList.remove("listing-open");
         clearHighlight(true);
         // 是从匹配面板点进来的，就回到面板；否则什么都不做
@@ -1200,6 +1348,7 @@
           quickPayHtml(x) +
           (poiRows ? '<div class="lp-sec">周边（直线距离）</div><div class="lp-poi">' + poiRows + "</div>" : "") +
           '<div id="lpPoiLive"></div>' +
+          '<button type="button" class="lp-poi-map" id="lpPoiMap">在地图上查看周边设施 →</button>' +
           (x._huxing ? "" : '<div class="lp-sec">通勤（到市中心）</div><div id="lpRoute"></div>') +
           '<div class="lp-note">' + poiSource + "</div>" +
           (x._huxing
@@ -1241,6 +1390,8 @@
         document.body.classList.add("listing-open");
         loadPoiFor(x);
         loadCommuteFor(x);
+        const pm = document.getElementById("lpPoiMap");
+        if (pm) pm.onclick = function () { focusPoiOnMap(x); };
       }
 
       // 详情页的返回/关闭/点遮罩关闭，只绑一次
@@ -1690,7 +1841,7 @@
           p.id = "jwSettings";
           document.body.appendChild(p);
         }
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.5.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.6.0";
         const collectOn = !(window.JWCollect && !window.JWCollect.enabled());
         p.innerHTML =
           '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
@@ -1790,7 +1941,7 @@
         const ha = window.HousingApp || {};
         const city = ha.currentCity || null;
         const res = ha.currentResult || null;
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.5.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.6.0";
         const prof = getProfile();
         const favs = readList(LS_FAV);
         const his = readList(LS_HIS);
