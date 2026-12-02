@@ -267,24 +267,23 @@
       p.id = "jwSettings";
       document.body.appendChild(p);
     }
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V10.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V11.0.0";
     var collectOn = !(window.JWCollect && !window.JWCollect.enabled());
     var user = window.JWAuth && window.JWAuth.user();
-    var accountLine = user ? ("@" + user.username + " · 已登录") : "未登录 · 本机用户";
-    var notifOn = window.JWMsg ? window.JWMsg.polling() : false;
+    var accountLine = user ? ((user.phone_masked || "") + " · 已登录") : "未登录 · 本机";
     p.innerHTML =
       '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
       '<div class="s-body">' +
       '<div class="s-group">' +
       '<button type="button" class="s-row s-link" data-set="account"><span>账号与安全</span><small>' + esc(accountLine) + "</small></button>" +
-      '<label class="s-row s-switch"><span>消息自动刷新</span><input type="checkbox" id="sNotif"' + (notifOn ? " checked" : "") + "></label>" +
+      '<div class="s-row"><span>消息</span><small>一对一聊天 · 自动刷新</small></div>' +
       '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">深空蓝</small></button>' +
       '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
       "</div>" +
       '<div class="s-group">' +
       '<div class="s-row"><span>隐私管理</span><small>只做市场调研</small></div>' +
       '<label class="s-row s-switch"><span>参与匿名数据统计</span><input type="checkbox" id="sCollect"></label>' +
-      '<p class="s-note">只收城市、职业方向、行业、收入区间、目标房价等统计口径；不收姓名、手机号、微信、IP、设备号、精确位置。关掉后一次都不发。</p>' +
+      '<p class="s-note">只收城市、职业方向、行业、收入区间、目标房价等统计口径；调研表里不存手机号、姓名、微信、IP、设备号、精确位置。关掉后一次都不发。</p>' +
       '<button type="button" class="s-row s-link" data-set="collected"><span>已收集信息清单</span><small>›</small></button>' +
       "</div>" +
       '<div class="s-group">' +
@@ -308,11 +307,6 @@
         toast(ct.checked ? "已开启匿名数据" : "已关闭，不再发送任何数据");
       };
     }
-    var nb = document.getElementById("sNotif");
-    if (nb) nb.onchange = function () {
-      if (window.JWMsg) window.JWMsg.setPolling(nb.checked);
-      toast(nb.checked ? "已开启自动刷新（约 8 秒一次）" : "已停止自动刷新");
-    };
 
     p.querySelectorAll("[data-set]").forEach(function (btn) {
       btn.onclick = function () {
@@ -327,7 +321,7 @@
             "<li>收入区间、支出区间、存款区间（不存精确收入）</li><li>目标房价区间、套内面积</li>" +
             "<li>推荐租期 / 贷期 / 首付策略、风险姿态、是否有车、新房或二手房</li><li>可行方案数量、App 版本与平台</li></ul>" +
             '<p class="m-sub">不收集：姓名、手机号、微信、邮箱、IP、设备号、身份证、精确坐标、小区门牌。</p>' +
-            '<p class="m-sub">登录用户的统计只关联内部数字 id（如 u12），不关联用户名。</p>');
+            '<p class="m-sub">登录用户的统计只关联内部数字 id（如 u12），不关联手机号或用户名。手机号只用于登录与账号安全，不进入调研表。</p>');
           return;
         }
         if (act === "terms") {
@@ -375,10 +369,11 @@
       return;
     }
     showModal("<h3>账号与安全</h3>" +
-      '<p class="m-sub">当前账号：<b>@' + esc(user.username) + "</b>（" + esc(user.nickname || user.username) + "）</p>" +
+      '<p class="m-sub">当前账号：<b>' + esc(user.phone_masked || "") + "</b>（" + esc(user.nickname || "用户") + "）</p>" +
+      '<p class="m-sub">手机号只用于登录与账号安全；对方只能看到你的昵称。</p>' +
       '<p class="m-sub">密码只以哈希形式保存，我们自己也不知道你的密码。设备之间的消息靠这个账号同步。</p>' +
       '<div class="m-actions" style="margin-top:14px;">' +
-      '<button type="button" class="m-btn plain" id="jwChangePw">修改密码</button>' +
+      '<button type="button" class="m-btn plain" id="jwChangePw">' + (user.has_password ? "修改密码" : "设置密码") + "</button>" +
       '<button type="button" class="m-btn plain" id="jwLogout">退出登录</button>' +
       '<button type="button" class="m-btn" id="jwDeleteAccount">注销账号</button>' +
       "</div>");
@@ -437,7 +432,7 @@
     var ha = window.HousingApp || {};
     var city = ha.currentCity || null;
     var res = ha.currentResult || null;
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V10.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V11.0.0";
     var prof = getProfile();
     var favs = readList("jw_favs");
     var his = readList("jw_history");
@@ -458,11 +453,11 @@
       "</button>" +
       '<div class="m-prof-main"><div class="m-prof-name">' + esc((user && user.nickname) || prof.name || "本地用户") + "</div>" +
       '<div class="m-prof-sub">' + esc(city ? city.name : "未选城市") + " · " + esc(ver) +
-      (user ? " · @" + esc(user.username) : " · 未登录") + "</div></div>" +
+      (user ? " · " + esc(user.phone_masked || "") : " · 未登录") + "</div></div>" +
       '<button type="button" class="m-icon-btn" data-open-settings="1" aria-label="设置">⚙️</button>' +
       "</div>" +
       (user ? "" :
-        '<button type="button" class="m-login-card" data-account="login">登录 / 注册账号<small>换设备也能看到消息和统计</small></button>') +
+        '<button type="button" class="m-login-card" data-account="login">手机号登录 / 注册<small>换设备也能看到聊天与统计</small></button>') +
 
       '<div class="m-stats">' +
       '<button type="button" class="m-stat" data-stat="history"><b>' + his.length + "</b><span>浏览</span></button>" +
@@ -482,7 +477,7 @@
 
       (user
         ? '<div class="m-card"><h4>账号</h4>' +
-          '<div class="m-row"><span class="t">用户名</span><span>@' + esc(user.username) + "</span></div>" +
+          '<div class="m-row"><span class="t">手机号</span><span>' + esc(user.phone_masked || "") + "</span></div>" +
           '<div class="m-actions"><button class="m-btn plain" data-account="logout">退出登录</button></div></div>'
         : "");
 

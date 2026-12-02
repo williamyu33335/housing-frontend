@@ -3301,3 +3301,199 @@
 
     /* V10.0：登录/注册按钮占满一行（弹窗里 .m-btn 的 flex:1 在没有 flex 父级时不生效） */
     .auth-form .m-btn { width: 100%; }
+
+    /* ============================================================
+       V11.0 消息：会话列表 + 一对一聊天 + 系统通知
+       ============================================================ */
+    .msg-new {
+      margin-left: auto;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(148, 163, 184, .3);
+      background: rgba(148, 163, 184, .12);
+      color: #e2e8f0;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .msg-conv {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 13px 4px;
+      border: 0;
+      border-bottom: 1px solid rgba(148, 163, 184, .12);
+      background: transparent;
+      color: #e2e8f0;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .msg-conv:active { background: rgba(148, 163, 184, .06); }
+    .msg-av {
+      flex: 0 0 42px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: linear-gradient(150deg, rgba(56, 189, 248, .28), rgba(99, 102, 241, .28));
+    }
+    .msg-av.sys { background: linear-gradient(150deg, rgba(251, 191, 36, .3), rgba(245, 158, 11, .2)); }
+    .msg-conv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .msg-conv-main b { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .msg-conv-main small { font-size: 12px; color: #8b9bb4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .msg-conv-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .msg-conv-side .t { font-size: 10.5px; color: #64748b; }
+    .msg-badge {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 9px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 10.5px;
+      font-style: normal;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 聊天页 / 通知页：整屏覆盖在 Tab 之上 */
+    .chat-page {
+      position: fixed;
+      inset: 0;
+      z-index: 1002;
+      display: none;
+      flex-direction: column;
+      background: #0b1220;
+    }
+    .chat-page.on { display: flex; }
+    .chat-head {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, .16);
+      background: #0b1220;
+    }
+    .chat-back {
+      width: 34px;
+      height: 34px;
+      border: 0;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, .12);
+      color: #e2e8f0;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .chat-title { font-size: 15.5px; font-weight: 800; }
+    .chat-sub { font-size: 11px; color: #7b8aa1; margin-left: 4px; }
+    .chat-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .chat-row { display: flex; }
+    .chat-row.mine { justify-content: flex-end; }
+    .chat-bubble {
+      max-width: 78%;
+      padding: 9px 12px;
+      border-radius: 4px 12px 12px 12px;
+      background: rgba(148, 163, 184, .12);
+      border: 1px solid rgba(148, 163, 184, .16);
+    }
+    .chat-row.mine .chat-bubble {
+      border-radius: 12px 4px 12px 12px;
+      background: rgba(56, 189, 248, .16);
+      border-color: rgba(56, 189, 248, .32);
+    }
+    .chat-meta { font-size: 10px; color: #64748b; margin-bottom: 3px; }
+    .chat-text { font-size: 14px; line-height: 1.6; color: #e2e8f0; white-space: pre-wrap; word-break: break-word; }
+    .chat-compose {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid rgba(148, 163, 184, .16);
+      background: #0b1220;
+    }
+    .chat-compose textarea {
+      flex: 1;
+      min-width: 0;
+      max-height: 120px;
+      resize: none;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, .24);
+      background: rgba(2, 6, 23, .5);
+      color: #e2e8f0;
+      font-size: 14px;
+      line-height: 1.5;
+      font-family: inherit;
+      outline: 0;
+    }
+    .chat-compose textarea:focus { border-color: var(--theme-accent, #38bdf8); }
+    .chat-send {
+      flex: 0 0 74px;
+      height: 40px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .chat-send:disabled { opacity: .6; }
+
+    .notice-item {
+      padding: 12px 12px;
+      border-radius: 12px;
+      background: rgba(148, 163, 184, .08);
+      border: 1px solid rgba(148, 163, 184, .14);
+    }
+    .notice-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 5px;
+    }
+    .notice-title span { font-size: 10.5px; color: #64748b; font-weight: 400; }
+    .notice-body { font-size: 12.5px; line-height: 1.7; color: #b6c2d4; white-space: pre-wrap; }
+
+    /* 验证码输入行 */
+    .auth-code-row { display: flex; gap: 8px; align-items: center; }
+    .auth-code-row input { flex: 1; min-width: 0; }
+    .auth-send {
+      flex: 0 0 96px;
+      height: 40px;
+      border-radius: 9px;
+      border: 1px solid rgba(56, 189, 248, .45);
+      background: rgba(56, 189, 248, .12);
+      color: #7dd3fc;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .auth-send:disabled { opacity: .55; }

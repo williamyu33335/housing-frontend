@@ -2129,3 +2129,10 @@
         .flt-chips { grid-template-columns: repeat(3, 1fr); }
         .flt-foot { padding-bottom: calc(12px + var(--m-safe, 0px)); }
       }
+
+      /* V11.0 聊天页在手机上：盖住底部 Tab，头部让出安全区 */
+      @media (max-width: 760px) {
+        .chat-page { bottom: 0 !important; }
+        .chat-head { padding-top: calc(10px + var(--safe-top, 0px)); }
+        .chat-compose { padding-bottom: calc(10px + var(--m-safe, 0px)); }
+      }
