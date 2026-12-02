@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#0b1220">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V9.8.0">
+  <meta name="app-version" content="V9.9.0">
   <title>全国房产金融 WebGIS 智能决策仿真系统</title>
   <!-- 🏠 V8.13.0 本地托管：不依赖任何外部 CDN。
        起因：jsdelivr 的 echarts（1MB）实测 25~60 秒，loading 卡在首屏，
@@ -50,13 +50,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V9.8.0</div>
+  <div id="appBadge">V9.9.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V9.8.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V9.9.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -504,6 +504,19 @@
     </div>
   </div>
 
+  <!-- 🏠 V9.9 户型详情页：先看这套户型，再决定要不要拿它去推演 -->
+  <div class="listing-page unit-page" id="unitPage">
+    <div class="lp-card" id="upCard">
+      <div class="lp-head">
+        <button type="button" class="lp-back" id="upBack">← 返回楼盘</button>
+        <div class="lp-title" id="upTitle">户型</div>
+        <button type="button" class="lp-close" id="upClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="lp-body" id="upBody"></div>
+      <div class="lp-foot" id="upFoot"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toastBox"></div>
   <div class="loading-mask" id="loadingMask">
     <div class="loading-spinner"></div>
@@ -525,6 +538,8 @@
   <script src="js/55-views.js"></script>
   <script src="js/60-appstate.js"></script>
   <script src="js/65-confetti.js"></script>
+  <script src="js/70-filter-sheet.js"></script>
+  <script src="js/75-unit-page.js"></script>
   <script src="js/90-export.js"></script>
 
   <!-- ============================================================
@@ -545,7 +560,7 @@
       <button type="button" data-seg="new" role="tab">🏗 新房在售 <em id="mSegNewCount">—</em></button>
     </div>
     <div class="m-filterbar" id="mListFilter">
-      <button type="button" data-lf="district" id="lfDistrict">区域</button>
+      <button type="button" data-lf="region" id="lfDistrict">区域</button>
       <button type="button" data-lf="price" id="lfPrice">总价</button>
       <button type="button" data-lf="area" id="lfArea">面积</button>
       <button type="button" data-lf="rooms" id="lfRooms">户型</button>

@@ -1158,6 +1158,18 @@
         border-radius: 50%;
         background: rgba(251, 191, 36, .14);
         border: 1px solid rgba(251, 191, 36, .38);
+        /* V9.9：上传的照片必须裁进圆里。少了 overflow:hidden，
+           240×240 的方图会按自身矩形撑出头像框（用户截图里就是这个问题）。 */
+        overflow: hidden;
+        padding: 0;
+      }
+
+      .m-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 50%;
+        display: block;
       }
 
       .m-prof-main { flex: 1; min-width: 0; }
@@ -2096,3 +2108,24 @@
       }
 
       .m-searchbar input::placeholder { color: #94a3b8; }
+
+      /* V9.9 户型页：手机上整屏，盖在楼盘详情上面（返回即回楼盘） */
+      @media (max-width: 760px) {
+        .unit-page {
+          z-index: 951;
+          bottom: calc(var(--m-tabh, 58px) + var(--m-safe, 0px)) !important;
+        }
+        .unit-page .lp-card { width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; }
+        .up-price b { font-size: 27px; }
+      }
+
+      /* V9.9 筛选面板在手机上：从底部弹出，占屏高 78%，底部让出手势条 */
+      @media (max-width: 760px) {
+        #fltSheet {
+          width: 100%;
+          max-height: 82dvh;
+          border-radius: 18px 18px 0 0;
+        }
+        .flt-chips { grid-template-columns: repeat(3, 1fr); }
+        .flt-foot { padding-bottom: calc(12px + var(--m-safe, 0px)); }
+      }

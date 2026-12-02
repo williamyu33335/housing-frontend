@@ -119,6 +119,7 @@
       function clearPoiAll() {
         poiItemsAll = [];
         poiFocusListing = null;
+        poiFocusUnit = null;
         hidePoiChrome();
         removePoiCircle();
         clearPoi();
@@ -128,19 +129,124 @@
         opts = opts || {};
         const page = document.getElementById("listingPage");
         if (page) page.classList.remove("on");
+        closeUnitPage();
         document.body.classList.remove("listing-open");
         clearHighlight(true);
         // 没要求保留周边数据，就连图层一起清掉（不然地图上会留下一堆没人认领的点）
         if (!opts.keepPoi) clearPoiAll();
       }
 
-      /** 并联：进入任一界面前，先把别的都关掉。keep = match | detail | settings | poi | modal */
+      /* ---------- V9.9 户型详情页 ----------
+         楼盘详情里点一个户型 → 先进这里看信息；"用这套户型去推演"在页面最底部，
+         不再"点一下就直接跳推演"。 */
+      let unitCtx = null;
+
+      function openUnitPage(project, unit) {
+        const page = document.getElementById("unitPage");
+        const body = document.getElementById("upBody");
+        if (!page || !body || !window.JWUnitPage) return;
+        unitCtx = { project: project, unit: unit };
+        try {
+          const title = document.getElementById("upTitle");
+          if (title) title.textContent = (project.name || "楼盘") + " · " + (unit.room || "户型");
+          window.JWUnitPage.render(body, {
+            project: project,
+            unit: unit,
+            poiItems: poiItemsAll || [],
+            loanRate: (Number(nv("loanRatePct")) || 3.9),
+            decoration: "rough"
+          });
+          window.JWUnitPage.bind(body, {
+            onMap: function () { openUnitPoiOnMap(); }
+          });
+        } catch (e) {
+          // 一个页面画不出来，不能把整个 App 拖死：留横幅、给出口
+          console.error("[V9.9] 户型页渲染失败", e);
+          body.innerHTML = '<div class="lp-note">户型信息暂时渲染不出来（' + esc(String(e && e.message || e)) +
+            "）。返回楼盘再试一次，或把这个提示发给经纬。</div>";
+        }
+
+        // 底部：收藏 / 分享 / 对比 + 主按钮（主按钮永远在最后一行）
+        const foot = document.getElementById("upFoot");
+        if (foot) {
+          const x = unitToListing(project, unit);
+          const fav = isFav(x);
+          foot.innerHTML =
+            '<div class="lp-actions">' +
+            '<button type="button" class="lp-btn fav' + (fav ? " on" : "") + '" id="upFav">' +
+            (fav ? "★ 已收藏" : "☆ 收藏") + "</button>" +
+            '<button type="button" class="lp-btn" id="upShare">↗ 分享</button>' +
+            '<button type="button" class="lp-btn" id="upCompare">⚖ 对比</button>' +
+            "</div>" +
+            '<button type="button" class="lp-use-main" id="upUse">用这套户型去推演 →</button>';
+          const f = document.getElementById("upFav");
+          if (f) f.onclick = function () {
+            const on = toggleFav(x);
+            f.classList.toggle("on", on);
+            f.textContent = on ? "★ 已收藏" : "☆ 收藏";
+            if (window.HousingApp && window.HousingApp.toast) {
+              window.HousingApp.toast(on ? "已收藏，可在「我的」里找到" : "已取消收藏");
+            }
+          };
+          const sh = document.getElementById("upShare");
+          if (sh) sh.onclick = function () { shareListing(x); };
+          const cmp = document.getElementById("upCompare");
+          if (cmp) cmp.onclick = function () { toggleCompare(x); };
+          const use = document.getElementById("upUse");
+          if (use) use.onclick = function () {
+            closeListingPage();
+            closeMatchOverlay();
+            matchOrigin = null;
+            useProjectUnit(project, unit);
+          };
+        }
+
+        page.classList.add("on");
+        document.body.classList.add("listing-open");
+        document.body.classList.add("unit-open");
+        try { if (map) map.invalidateSize(); } catch (_) { }
+      }
+
+      function closeUnitPage() {
+        const page = document.getElementById("unitPage");
+        if (!page) return;
+        page.classList.remove("on");
+        document.body.classList.remove("unit-open");
+        // 楼盘详情还开着的话，listing-open 要留着（否则地图控件会冒出来压在详情上）
+        const lp = document.getElementById("listingPage");
+        if (!(lp && lp.classList.contains("on"))) document.body.classList.remove("listing-open");
+      }
+
+      /** 户型 → 房源对象：收藏/对比/分享沿用同一套本机存储 */
+      function unitToListing(project, unit) {
+        const base = projectToData(project);
+        const built = Number(unit.area) || 0;
+        const total = Number(unit.total) || base.price_wan;
+        return Object.assign({}, base, {
+          community: project.name + (unit.room ? " · " + unit.room : ""),
+          price_wan: total,
+          area_sqm: built || base.area_sqm,
+          live_area_sqm: built ? Math.round(built * 0.78 * 10) / 10 : base.live_area_sqm,
+          bedrooms: unit.room || "",
+          price_sqm: built > 0 && total > 0 ? total * 10000 / built : base.price_sqm,
+          _unit: true
+        });
+      }
+
+      function openUnitPoiOnMap() {
+        if (!unitCtx) return;
+        const x = unitToListing(unitCtx.project, unitCtx.unit);
+        focusPoiOnMap(x, { unit: unitCtx });
+      }
+
+      /** 并联：进入任一界面前，先把别的都关掉。keep = match | detail | unit | settings | poi | modal */
       function closeOtherViews(keep, opts) {
         keep = keep || "";
         opts = opts || {};
         const keepPoiData = keep === "poi" || !!opts.keepPoiData;
         if (keep !== "match") closeMatchOverlay();
         if (keep !== "detail") closeListingPage({ keepPoi: keepPoiData });
+        if (keep !== "unit") closeUnitPage();
         if (keep !== "settings") { try { closeSettings(); } catch (_) { } }
         if (keep !== "poi") hidePoiChrome();
         if (keep !== "modal") {
@@ -1206,6 +1312,9 @@
         poiCircle = null;
       }
 
+      /* 从"户型详情"点去看周边时，记住是哪套户型：返回要回户型页，而不是楼盘页 */
+      let poiFocusUnit = null;
+
       function showPoiBackBar() {
         let bar = document.getElementById("poiBackBar");
         if (!bar) {
@@ -1216,10 +1325,18 @@
           document.body.appendChild(bar);
         }
         const x = poiFocusListing;
-        bar.textContent = "← 返回房源详情";
+        bar.textContent = poiFocusUnit ? "← 返回这套户型" : "← 返回房源详情";
         if (x && x.community) bar.title = x.community;
         bar.onclick = function () {
+          const unit = poiFocusUnit;
+          poiFocusUnit = null;
           hidePoiChrome();
+          if (unit) {
+            hidePoiChrome();
+            openListingDetailByData(unitToListing(unit.project, unit.unit), "list");
+            openUnitPage(unit.project, unit.unit);
+            return;
+          }
           if (x) openListingDetailByData(x, "poi");
           else setTab("map");
         };
@@ -1229,7 +1346,8 @@
           这是一次"换视图"：匹配面板、详情页、设置全部关掉，只留地图 + 周边图层。
           以前这里会顺手把匹配面板 .on 加回来（closeListingPage 的旧逻辑），
           结果整块匹配列表盖在地图上——用户说的"叠在一起"就是它。 */
-      function focusPoiOnMap(x) {
+      function focusPoiOnMap(x, opts) {
+        poiFocusUnit = (opts && opts.unit) || null;
         poiFocusListing = x;
         setTab("map", { keepPoi: true });   // 关匹配/详情，保留已取到的 POI 数据
         closeMatchOverlay();                // 双保险：并联电路里不许有两路同时通电
@@ -1666,7 +1784,7 @@
         loadCommuteFor(x);
         const pm = document.getElementById("lpPoiMap");
         if (pm) pm.onclick = function () { focusPoiOnMap(x); };
-        // 在售户型：点一个就把总价 + 套内填进推演参数（新房口径：毛坯、公摊 22%）
+        // 在售户型：点一个进"户型详情"先看信息；推演按钮在户型页最底部（V9.9）
         body.querySelectorAll("[data-unit]").forEach((b) => {
           b.onclick = function () {
             const p = x._project;
@@ -1674,8 +1792,7 @@
             const units = (p.huxing || []).filter((h) => Number(h.area) > 0);
             const h = units[Number(b.getAttribute("data-unit"))];
             if (!h) return;
-            closeListingPage();
-            useProjectUnit(p, h);
+            openUnitPage(p, h);
           };
         });
       }
@@ -1708,8 +1825,26 @@
           page.addEventListener("click", (e) => { if (e.target === page) backFromListing(); });
         }
         document.addEventListener("keydown", (e) => {
-          if (e.key === "Escape") { if (document.body.classList.contains("listing-open")) backFromListing(); }
+          if (e.key !== "Escape") return;
+          const up = document.getElementById("unitPage");
+          if (up && up.classList.contains("on")) { closeUnitPage(); return; }
+          if (document.body.classList.contains("listing-open")) backFromListing();
         });
+      })();
+
+      // 户型页：返回只关户型（楼盘详情留在下面），关掉之后如果什么都不剩就回列表
+      (function bindUnitPage() {
+        const upBackToList = function () {
+          closeUnitPage();
+          const lp = document.getElementById("listingPage");
+          if (!(lp && lp.classList.contains("on"))) setTab("list");
+        };
+        const back = document.getElementById("upBack");
+        if (back) back.onclick = upBackToList;
+        const close = document.getElementById("upClose");
+        if (close) close.onclick = upBackToList;
+        const page = document.getElementById("unitPage");
+        if (page) page.addEventListener("click", (e) => { if (e.target === page) upBackToList(); });
       })();
 
       function useMatchRowById(x) {
@@ -1794,47 +1929,16 @@
       }
 
       /* ---------- 房源列表 ---------- */
-      /* ---------- V9.8 房源筛选 / 排序（对齐贝壳：区域 / 总价 / 面积 / 户型 / 类型 / 排序） ----------
+      /* ---------- V9.9 房源筛选 / 排序（贝壳式面板） ----------
          数据底座：
            · 二手房 = 后端 listings（南宁 34 套，挂牌价）
-           · 新房   = projects_nanning.json 里 onsale=true 的楼盘（177 个在售，安居客 2026-11 快照）
-         规则只有一套：filterProject() 给新房，filterUsed() 给二手房，两边都不各自发明口径。 */
-      const lf = { q: "", district: "", price: "", area: "", rooms: "", ptype: "", sort: "default" };
+           · 新房   = projects_nanning.json 里 onsale=true 的楼盘（177 个在售）
+         规则与档位定义在 js/70-filter-sheet.js（纯函数，可单独测）；
+         这里只负责：喂数据、画按钮、把结果渲染出来。 */
+      let lf = (window.JWFilter ? window.JWFilter.defaultState()
+        : { q: "", districts: [], blocks: [], priceMode: "total", priceBand: "", priceMin: "", priceMax: "", area: "", rooms: [], ptypes: [], open: "", sort: "default" });
       let currentListItemsAll = [];
       let currentProjectItems = [];
-
-      const LF_PRICE = [
-        { v: "", t: "不限" },
-        { v: "lt50", t: "50 万以下", lo: 0, hi: 50 },
-        { v: "50-80", t: "50-80 万", lo: 50, hi: 80 },
-        { v: "80-100", t: "80-100 万", lo: 80, hi: 100 },
-        { v: "100-150", t: "100-150 万", lo: 100, hi: 150 },
-        { v: "150-200", t: "150-200 万", lo: 150, hi: 200 },
-        { v: "200-300", t: "200-300 万", lo: 200, hi: 300 },
-        { v: "300-500", t: "300-500 万", lo: 300, hi: 500 },
-        { v: "gt500", t: "500 万以上", lo: 500, hi: 1e9 }
-      ];
-      const LF_AREA = [
-        { v: "", t: "不限" },
-        { v: "lt50", t: "50㎡以下", lo: 0, hi: 50 },
-        { v: "50-70", t: "50-70㎡", lo: 50, hi: 70 },
-        { v: "70-90", t: "70-90㎡", lo: 70, hi: 90 },
-        { v: "90-120", t: "90-120㎡", lo: 90, hi: 120 },
-        { v: "120-150", t: "120-150㎡", lo: 120, hi: 150 },
-        { v: "150-200", t: "150-200㎡", lo: 150, hi: 200 },
-        { v: "gt200", t: "200㎡以上", lo: 200, hi: 1e9 }
-      ];
-      const LF_ROOMS = [
-        { v: "", t: "不限" }, { v: "1", t: "1 室" }, { v: "2", t: "2 室" },
-        { v: "3", t: "3 室" }, { v: "4", t: "4 室" }, { v: "5", t: "5 室及以上" }
-      ];
-      const LF_PTYPE = [{ v: "", t: "不限" }, { v: "住宅", t: "住宅" }, { v: "别墅", t: "别墅" }];
-      const LF_SORT = [
-        { v: "default", t: "默认排序" }, { v: "priceAsc", t: "总价从低到高" },
-        { v: "priceDesc", t: "总价从高到低" }, { v: "unitAsc", t: "单价从低到高" },
-        { v: "unitDesc", t: "单价从高到低" }, { v: "areaDesc", t: "面积从大到小" },
-        { v: "openDesc", t: "开盘时间：新 → 旧" }
-      ];
 
       function roomsNum(v) {
         const t = String(v || "");
@@ -1855,27 +1959,6 @@
         return nums;
       }
 
-      function bandOf(list, key) {
-        return list.find((b) => b.v === key) || list[0];
-      }
-
-      function priceInBand(wanPrice, bandKey) {
-        const b = bandOf(LF_PRICE, bandKey);
-        if (!b.v) return true;
-        const v = Number(wanPrice) || 0;
-        return v > 0 && v >= b.lo && v < b.hi;
-      }
-
-      /** 面积区间与筛选档有交集就算命中（楼盘给的是 min~max） */
-      function areaInBand(lo, hi, bandKey) {
-        const b = bandOf(LF_AREA, bandKey);
-        if (!b.v) return true;
-        const a = Number(lo) || 0;
-        const z = Number(hi) || a;
-        if (!a) return false;
-        return !(z < b.lo || a >= b.hi);
-      }
-
       function sortRows(arr, get, sortKey) {
         const key = sortKey || lf.sort;
         const a = arr.slice();
@@ -1889,67 +1972,100 @@
         return a;
       }
 
-      /** "2021年8月7日" / "2026年9月" → 20210807 这种可比较的数 */
-      function dateVal(s) {
-        const m = String(s || "").match(/(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?/);
-        if (!m) return 0;
-        return Number(m[1]) * 10000 + Number(m[2]) * 100 + Number(m[3] || 1);
-      }
-
-      function lfActive(kind) {
-        if (kind === "sort") return lf.sort !== "default";
-        return !!lf[kind];
-      }
-
+      /* 筛选按钮上的文字与激活态：全部交给筛选模型算，避免两处口径打架 */
       function lfPaintLabels() {
-        const set = (id, text, kind) => {
+        const F = window.JWFilter;
+        if (!F) return;
+        const set = (id, kind) => {
           const b = $(id);
           if (!b) return;
-          b.textContent = text;
-          b.classList.toggle("on", lfActive(kind));
+          b.textContent = F.labelOf(lf, kind);
+          b.classList.toggle("on", F.isActive(lf, kind));
         };
-        set("lfDistrict", lf.district || "区域", "district");
-        set("lfPrice", lf.price ? (bandOf(LF_PRICE, lf.price).t || "总价") : "总价", "price");
-        set("lfArea", lf.area ? bandOf(LF_AREA, lf.area).t : "面积", "area");
-        set("lfRooms", lf.rooms ? (lf.rooms === "5" ? "5 室+" : lf.rooms + " 室") : "户型", "rooms");
-        set("lfPtype", lf.ptype || "类型", "ptype");
-        set("lfSort", lf.sort === "default" ? "排序" : (bandOf(LF_SORT, lf.sort).t || "排序"), "sort");
+        set("lfDistrict", "region");
+        set("lfPrice", "price");
+        set("lfArea", "area");
+        set("lfRooms", "rooms");
+        set("lfPtype", "ptype");
+        set("lfSort", "sort");
       }
 
-      function allDistricts() {
-        const set = {};
-        currentListItemsAll.forEach((x) => { if (x.district_name) set[x.district_name] = 1; });
+      function districtOptions() {
+        const stat = {};
         ((window.HousingApp && window.HousingApp.projects) || []).forEach((p) => {
-          if (p.onsale && p.district) set[p.district] = 1;
+          if (!p.onsale || !p.district) return;
+          const s = stat[p.district] || (stat[p.district] = { n: 0, sum: 0, c: 0 });
+          s.n += 1;
+          if (Number(p.price) > 0) { s.sum += Number(p.price); s.c += 1; }
         });
-        return Object.keys(set).sort();
+        return Object.keys(stat).sort().map((d) => ({
+          v: d, t: d,
+          sub: (stat[d].c ? "均价 " + Math.round(stat[d].sum / stat[d].c).toLocaleString() + " 元/㎡ · " : "") +
+            stat[d].n + " 个在售"
+        }));
       }
 
-      function fillFilterModal(kind) {
-        let title = "筛选", opts = [];
-        if (kind === "district") {
-          title = "按区域";
-          opts = [{ v: "", t: "不限" }].concat(allDistricts().map((d) => ({ v: d, t: d })));
-        } else if (kind === "price") { title = "总价（万元）"; opts = LF_PRICE; }
-        else if (kind === "area") { title = "面积（建筑面积 ㎡）"; opts = LF_AREA; }
-        else if (kind === "rooms") { title = "户型"; opts = LF_ROOMS; }
-        else if (kind === "ptype") { title = "物业类型"; opts = LF_PTYPE; }
-        else { title = "排序"; opts = LF_SORT; }
-        const cur = String(lf[kind] || (kind === "sort" ? "default" : ""));
-        showJwModal("<h3>" + title + "</h3><div class=\"lf-grid\">" +
-          opts.map((o) => {
-            const on = cur === o.v;
-            return '<button type="button" class="lf-chip' + (on ? " on" : "") + '" data-lf-val="' + esc(o.v) + '">' + esc(o.t) + "</button>";
-          }).join("") + "</div>");
-        document.querySelectorAll("#jwModal [data-lf-val]").forEach((b) => {
-          b.onclick = function () {
-            lf[kind] = b.getAttribute("data-lf-val");
-            document.getElementById("jwModal").classList.remove("on");
+      function blockOptions() {
+        const set = {};
+        ((window.HousingApp && window.HousingApp.projects) || []).forEach((p) => {
+          if (!p.onsale || !p.block) return;
+          set[p.block] = (set[p.block] || 0) + 1;
+        });
+        return Object.keys(set).sort().map((b) => ({ v: b, t: b, sub: set[b] + " 个" }));
+      }
+
+      function openFilterSheet(kind) {
+        const F = window.JWFilter;
+        if (!F) return;
+        const cfg = {
+          state: lf,
+          onConfirm: function (st) {
+            lf = st;
             lfPaintLabels();
             renderList(currentListItemsAll);
             paintNewhome();
+          }
+        };
+        if (kind === "region") {
+          cfg.title = "区域";
+          cfg.build = function () {
+            return [{
+              type: "tabs", tabs: [
+                { key: "districts", label: "城区", multi: true, options: districtOptions() },
+                { key: "blocks", label: "板块", multi: true, options: blockOptions() }
+              ]
+            }];
           };
-        });
+          cfg.onReset = function (d) { d.districts = []; d.blocks = []; };
+        } else if (kind === "price") {
+          cfg.title = "价格";
+          cfg.build = function (d) {
+            const bands = d.priceMode === "unit" ? F.PRICE_UNIT : F.PRICE_TOTAL;
+            return [
+              { type: "segmented", key: "priceMode", options: [{ v: "total", t: "总价（万/套）" }, { v: "unit", t: "单价（元/㎡）" }] },
+              { type: "chips", key: "priceBand", options: bands, multi: false },
+              { type: "range", label: "自定义区间", minKey: "priceMin", maxKey: "priceMax", suffix: d.priceMode === "unit" ? "元/㎡" : "万" }
+            ];
+          };
+          cfg.onReset = function (d) { d.priceBand = ""; d.priceMin = ""; d.priceMax = ""; };
+        } else if (kind === "area") {
+          cfg.title = "面积";
+          cfg.build = function () { return [{ type: "chips", key: "area", options: F.AREA, multi: false }]; };
+          cfg.onReset = function (d) { d.area = ""; };
+        } else if (kind === "rooms") {
+          cfg.title = "户型";
+          cfg.build = function () { return [{ type: "chips", label: "居室", key: "rooms", options: F.ROOMS, multi: true }]; };
+          cfg.onReset = function (d) { d.rooms = []; };
+        } else if (kind === "ptype") {
+          cfg.title = "类型";
+          cfg.build = function () { return [{ type: "chips", key: "ptypes", options: F.PTYPE, multi: true }]; };
+          cfg.onReset = function (d) { d.ptypes = []; };
+        } else {
+          cfg.title = "排序";
+          cfg.build = function () { return [{ type: "list", key: "sort", options: F.SORT }]; };
+          cfg.onReset = function (d) { d.sort = "default"; };
+        }
+        F.open(cfg);
       }
 
       function bindListFilters() {
@@ -1957,7 +2073,7 @@
         if (!bar) return;
         bar.addEventListener("click", (e) => {
           const b = e.target.closest ? e.target.closest("[data-lf]") : null;
-          if (b) fillFilterModal(b.getAttribute("data-lf"));
+          if (b) openFilterSheet(b.getAttribute("data-lf"));
         });
       }
 
@@ -1980,18 +2096,8 @@
       })();
 
       function filterUsed(x) {
-        if (lf.q) {
-          const hay = [x.community, x.title, x.district_name, x.block, x.project_name].join(" ").toLowerCase();
-          if (hay.indexOf(lf.q.toLowerCase()) < 0) return false;
-        }
-        if (lf.district && x.district_name !== lf.district) return false;
-        if (!priceInBand((Number(x.total_price) || 0) / 10000, lf.price)) return false;
-        if (!areaInBand(Number(x.area_sqm) || 0, Number(x.area_sqm) || 0, lf.area)) return false;
-        if (lf.rooms) {
-          const r = roomsNum(x.bedrooms);
-          if (lf.rooms === "5" ? r < 5 : r !== Number(lf.rooms)) return false;
-        }
-        return true;
+        const F = window.JWFilter;
+        return F ? F.matchUsed(x, lf) : true;
       }
 
       function renderList(list, meta) {
@@ -2122,23 +2228,8 @@
       }
 
       function filterProject(p) {
-        if (!p.onsale) return false;
-        if (lf.q) {
-          const hay = [p.name, p.district, p.block, p.developer, (p.huxing || []).map((h) => h.room).join(" ")]
-            .join(" ").toLowerCase();
-          if (hay.indexOf(lf.q.toLowerCase()) < 0) return false;
-        }
-        if (lf.district && p.district !== lf.district) return false;
-        const t = projectTotal(p);
-        if (lf.price && !(t.min > 0 && priceInBand(t.min, lf.price))) return false;
-        if (!areaInBand(Number(p.area_min) || 0, Number(p.area_max) || 0, lf.area)) return false;
-        if (lf.rooms) {
-          const rs = projectRooms(p);
-          const hit = lf.rooms === "5" ? rs.some((n) => n >= 5) : rs.indexOf(Number(lf.rooms)) >= 0;
-          if (!hit) return false;
-        }
-        if (lf.ptype && p.property_type !== lf.ptype) return false;
-        return true;
+        const F = window.JWFilter;
+        return F ? F.matchProject(p, lf) : !!p.onsale;
       }
 
       function totalLabel(p) {
@@ -2170,11 +2261,8 @@
           return;
         }
         let hits = projects.filter(filterProject);
-        if (lf.sort !== "default") {
-          hits = sortRows(hits, (p) => {
-            const t = projectTotal(p);
-            return { price: t.min, unit: Number(p.price) || 0, area: Number(p.area_max) || Number(p.area_min) || 0, open: dateVal(p.open_date) };
-          });
+        if (lf.sort !== "default" && window.JWFilter) {
+          hits = window.JWFilter.sortProjects(hits, lf);
         } else {
           // 默认：有参考价的在前，然后按起价从低到高——"逛"的时候先看便宜的不会错
           hits.sort((a, b) => {
@@ -2515,7 +2603,7 @@
           p.id = "jwSettings";
           document.body.appendChild(p);
         }
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.8.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.9.0";
         const collectOn = !(window.JWCollect && !window.JWCollect.enabled());
         p.innerHTML =
           '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
@@ -2615,7 +2703,7 @@
         const ha = window.HousingApp || {};
         const city = ha.currentCity || null;
         const res = ha.currentResult || null;
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.8.0";
+        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.9.0";
         const prof = getProfile();
         const favs = readList(LS_FAV);
         const his = readList(LS_HIS);
