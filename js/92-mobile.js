@@ -2,55 +2,7 @@
     (function () {
       "use strict";
 
-      /* ---------- V9.5 主题色 ---------- */
-      const THEMES = [
-        { key: "blue", name: "深空蓝", bg: "#0b1220", accent: "#38bdf8" },
-        { key: "forest", name: "松林绿", bg: "#0b1512", accent: "#34d399" },
-        { key: "sunset", name: "落日橙", bg: "#17100c", accent: "#fb923c" },
-        { key: "ink", name: "石墨黑", bg: "#0a0a0b", accent: "#a3a3a3" },
-        { key: "rose", name: "玫瑰紫", bg: "#150d12", accent: "#f472b6" }
-      ];
-
-      function currentTheme() {
-        try { return localStorage.getItem("jw_theme") || "blue"; } catch (_) { return "blue"; }
-      }
-
-      function applyTheme(key, save) {
-        const t = THEMES.find((x) => x.key === key) || THEMES[0];
-        document.documentElement.dataset.theme = t.key;
-        const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", t.bg);
-        if (save !== false) {
-          try { localStorage.setItem("jw_theme", t.key); } catch (_) { }
-        }
-        try {
-          if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.StatusBar) {
-            Capacitor.Plugins.StatusBar.setBackgroundColor({ color: t.bg });
-          }
-        } catch (_) { }
-        const nameEl = document.getElementById("sThemeName");
-        if (nameEl) nameEl.textContent = t.name;
-        document.querySelectorAll("[data-theme-pick]").forEach((b) => {
-          b.classList.toggle("on", b.getAttribute("data-theme-pick") === t.key);
-        });
-      }
-
-      applyTheme(currentTheme(), false);
-
-      function openThemePicker() {
-        const cur = currentTheme();
-        showJwModal("<h3>主题颜色</h3><p class=\"m-sub\">状态栏、页面底色和按钮会一起变，选完自动保存。</p>" +
-          '<div class="theme-grid">' + THEMES.map((t) =>
-            '<button type="button" class="theme-swatch' + (t.key === cur ? " on" : "") +
-            '" data-theme-pick="' + t.key + '"><i style="background:' + t.accent + '"></i>' + t.name + "</button>").join("") +
-          "</div>");
-        document.querySelectorAll("#jwModal [data-theme-pick]").forEach((b) => {
-          b.onclick = function () {
-            applyTheme(b.getAttribute("data-theme-pick"), true);
-            document.querySelectorAll("#jwModal [data-theme-pick]").forEach((x) => x.classList.toggle("on", x === b));
-          };
-        });
-      }
+      /* ---------- V10.0 主题已拆到 js/78-me.js（window.JWMe） ---------- */
 
       const MQ = window.matchMedia("(max-width: 760px)");
       const body = document.body;
@@ -294,6 +246,7 @@
         if (name === "list") ensureListings();
         if (name === "me") renderMe();
         if (name === "msg") renderMsg();
+        else if (window.JWMsg) { try { window.JWMsg.stop(); } catch (_) { } }
         // 地图容器从 display:none 变回来时尺寸是旧的，不 invalidateSize 会只剩一条窄带
         setTimeout(function () {
           try { if (map) map.invalidateSize(); } catch (_) { }
@@ -324,7 +277,7 @@
           '<button type="button" class="m-btn" id="jwGoSim">去推演</button></div>');
         const b = document.getElementById("jwGoSim");
         if (b) b.onclick = function () {
-          document.getElementById("jwModal").classList.remove("on");
+          if (window.JWUI) window.JWUI.close();
           setArc(false);
           setTab("sim");
           setScreen("params");
@@ -363,38 +316,7 @@
         setArc(true);
       })();
 
-      /* ---------- V9.6 消息 ---------- */
-      function renderMsg() {
-        const box = $("mMsgBody");
-        if (!box) return;
-        const res = (window.HousingApp && window.HousingApp.currentResult) || null;
-        const best = res && res.top_comprehensive && res.top_comprehensive[0];
-        const rows = [
-          {
-            ic: "🔔", title: "系统通知", time: "刚刚",
-            text: "V9.6 已更新：底部中间是主要功能（推演 / 推演结果 / 推荐匹配），点击即可展开。"
-          },
-          {
-            ic: "🏠", title: "房源动态", time: "",
-            text: best
-              ? "你上次推演推荐「租 " + best.rent_year + " 年 · 贷 " + best.loan_year + " 年」，去看看最推荐的房子吧。"
-              : "还没有推演记录。完成一次推演后，这里会提示匹配到的新房源。"
-          },
-          {
-            ic: "💬", title: "经纪人来信", time: "",
-            text: "还没有对话。等接入真实经纪人和交易流程后，这里就是你和对方沟通的地方。"
-          },
-          {
-            ic: "🧾", title: "交易提醒", time: "",
-            text: "看房预约、首付节点、贷款进度，后续会在这里提醒你。"
-          }
-        ];
-        box.innerHTML = rows.map((r) =>
-          '<div class="m-msg"><div class="ic">' + r.ic + "</div><div class=\"main\"><b>" +
-          esc(r.title) + "</b><p>" + esc(r.text) + "</p></div>" +
-          (r.time ? '<span class="time">' + esc(r.time) + "</span>" : "") + "</div>").join("") +
-          '<p class="m-sub" style="margin-top:14px;">消息功能刚起步：先把入口留出来，后面接真实经纪人和交易通知。</p>';
-      }
+      /* ---------- V10.0 消息屏已拆到 js/82-messages.js（window.JWMsg） ---------- */
 
       function setScreen(s) {
         if (!isMobile()) return;
@@ -1622,7 +1544,7 @@
         const c = document.getElementById("cmpClear");
         if (c) c.onclick = () => {
           writeList(LS_CMP, []);
-          document.getElementById("jwModal").classList.remove("on");
+          if (window.JWUI) window.JWUI.close();
         };
       }
 
@@ -2407,352 +2329,15 @@
         });
       })();
 
-      /* ---------- 我的 ---------- */
-      /* ---------- V9.3 个人资料 / 统计入口 / 设置 ---------- */
-      const LS_PROFILE = "jw_profile";
-
-      function getProfile() {
-        try { return JSON.parse(localStorage.getItem(LS_PROFILE) || "{}") || {}; } catch (_) { return {}; }
-      }
-
-      function setProfile(p) {
-        try { localStorage.setItem(LS_PROFILE, JSON.stringify(p || {})); } catch (_) { }
-      }
-
-      function ensureJwModal() {
-        let m = document.getElementById("jwModal");
-        if (m) return m;
-        m = document.createElement("div");
-        m.id = "jwModal";
-        m.innerHTML = '<div class="jwm-card"><button type="button" class="jw-close" data-jwm="close">✕</button>' +
-          '<div id="jwModalBody"></div></div>';
-        document.body.appendChild(m);
-        m.addEventListener("click", (e) => {
-          if (e.target === m || (e.target.closest && e.target.closest("[data-jwm='close']"))) {
-            m.classList.remove("on");
-          }
-        });
-        return m;
-      }
-
-      function showJwModal(html) {
-        const m = ensureJwModal();
-        document.getElementById("jwModalBody").innerHTML = html;
-        m.classList.add("on");
-      }
-
-      function savedRows(items, emptyText) {
-        if (!items || !items.length) return '<p class="m-sub">' + emptyText + "</p>";
-        return items.map((it) =>
-          '<div class="m-saved"><div class="m-saved-main"><b>' + esc(it.community) + "</b>" +
-          "<span>" + wan(it.price_wan) + " 万 · " + wan(it.live_area_sqm || it.area_sqm, 0) + " ㎡" +
-          (it.district_name ? " · " + esc(it.district_name) : "") + "</span></div>" +
-          '<button type="button" class="m-saved-use" data-modal-use="' + esc(it.key) + '">看房源</button></div>'
-        ).join("");
-      }
-
-      function bindModalUse() {
-        document.querySelectorAll("#jwModal [data-modal-use]").forEach((btn) => {
-          btn.onclick = function () {
-            const key = btn.getAttribute("data-modal-use");
-            const it = readList(LS_FAV).concat(readList(LS_HIS)).find((x) => x.key === key);
-            if (!it) return;
-            document.getElementById("jwModal").classList.remove("on");
-            // V9.4：记录里点进去是"看房源"，不是"重新推演"
-            if (window.__openListingCard) window.__openListingCard(it);
-          };
-        });
-      }
-
-      function openStat(kind) {
-        const favs = readList(LS_FAV), his = readList(LS_HIS);
-        const runs = Number(localStorage.getItem("jw_runs") || 0) || 0;
-        if (kind === "history") {
-          showJwModal('<h3>浏览历史</h3>' + savedRows(his, "还没看过房源。去「房源」里点一套看看。"));
-          bindModalUse();
-        } else if (kind === "favs") {
-          showJwModal('<h3>我的收藏</h3>' + savedRows(favs, "还没收藏。在房源详情里点「☆ 收藏」。"));
-          bindModalUse();
-        } else if (kind === "runs") {
-          const res = (window.HousingApp && window.HousingApp.currentResult) || null;
-          const best = res && res.top_comprehensive && res.top_comprehensive[0];
-          showJwModal('<h3>推演次数</h3><p class="m-sub">你一共推演了 <b style="color:#fbbf24">' + runs + "</b> 次。" +
-            (best ? "上一次推荐：租 " + best.rent_year + " 年 · 贷 " + best.loan_year + " 年。" : "") + "</p>" +
-            '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" data-jwm-close>知道了</button></div>');
-        } else if (kind === "plans") {
-          const res = (window.HousingApp && window.HousingApp.currentResult) || null;
-          const best = res && res.top_comprehensive && res.top_comprehensive[0];
-          showJwModal("<h3>已出方案</h3>" + (best
-            ? '<p class="m-sub">当前有一份推演结果：租 ' + best.rent_year + " 年 · 贷 " + best.loan_year + " 年，30 年后家底 " + wan(best.net_worth_end_wan) + " 万。</p>"
-            : '<p class="m-sub">还没有跑过推演。去「推演」填一次参数，这里就会有结果。</p>'));
-        }
-        const closeBtns = document.querySelectorAll("#jwModal [data-jwm-close]");
-        closeBtns.forEach((b) => b.onclick = () => document.getElementById("jwModal").classList.remove("on"));
-      }
-
-      /* ---------- V9.8 头像：支持自己上传照片 ----------
-         用户说："emoji 头像不像一个真正的 App。"
-         做法：本地选图 → 居中裁成正方形 → 缩到 240px、压成 JPEG(0.82) →
-         存 localStorage（约 10~15KB）。不上传，换机就没了，这一点写在界面上。 */
-      function readSquareImage(file, size, cb) {
-        const fr = new FileReader();
-        fr.onload = function () {
-          const img = new Image();
-          img.onload = function () {
-            try {
-              const s = Math.min(img.width || 1, img.height || 1);
-              const cv = document.createElement("canvas");
-              cv.width = size; cv.height = size;
-              const ctx = cv.getContext("2d");
-              ctx.fillStyle = "#0b1220";
-              ctx.fillRect(0, 0, size, size);
-              ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-              cb(cv.toDataURL("image/jpeg", 0.82));
-            } catch (_) { cb(null); }
-          };
-          img.onerror = function () { cb(null); };
-          img.src = fr.result;
-        };
-        fr.onerror = function () { cb(null); };
-        fr.readAsDataURL(file);
-      }
-
-      function openProfileEdit() {
-        const p = getProfile();
-        const avatars = ["🏠", "🐟", "🌊", "🐱", "🚗", "🍊"];
-        let picked = p.avatar || "🏠";
-        let imgData = p.avatarImg || "";
-        const preview = () => (imgData
-          ? '<img src="' + imgData + '" alt="头像">'
-          : esc(picked));
-        showJwModal('<h3>个人资料</h3>' +
-          '<p class="m-sub">照片只保存在这台手机上，不上传服务器；换手机就没了。</p>' +
-          '<div class="jw-avatar-edit">' +
-          '<div class="jw-avatar-big" id="jwAvatarBig">' + preview() + "</div>" +
-          '<div class="jw-avatar-actions">' +
-          '<button type="button" class="m-btn" id="jwAvatarPick">📷 上传照片</button>' +
-          (imgData ? '<button type="button" class="m-btn plain" id="jwAvatarDel">删除照片</button>' : "") +
-          "</div></div>" +
-          '<input type="file" id="jwAvatarFile" accept="image/*" style="display:none;">' +
-          '<p class="m-sub" style="margin:6px 0 4px;">或者用下面的图标：</p>' +
-          '<div class="jw-avatars">' + avatars.map((a) =>
-            '<button type="button" class="' + (!imgData && a === picked ? "on" : "") + '" data-avatar="' + a + '">' + a + "</button>").join("") + "</div>" +
-          '<label class="jw-field">昵称<input id="jwNick" maxlength="12" value="' + esc(p.name || "本地用户") + '"></label>' +
-          '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="jwSaveProfile">保存</button></div>');
-
-        const repaint = () => {
-          const big = document.getElementById("jwAvatarBig");
-          if (big) big.innerHTML = preview();
-          const del = document.getElementById("jwAvatarDel");
-          if (del) del.style.display = imgData ? "" : "none";
-          document.querySelectorAll("#jwModal [data-avatar]").forEach((b) => {
-            b.classList.toggle("on", !imgData && b.getAttribute("data-avatar") === picked);
-          });
-        };
-
-        const pick = document.getElementById("jwAvatarPick");
-        const file = document.getElementById("jwAvatarFile");
-        if (pick && file) {
-          pick.onclick = function () { file.click(); };
-          file.onchange = function () {
-            const f = file.files && file.files[0];
-            if (!f) return;
-            if (f.type && f.type.indexOf("image/") !== 0) {
-              showJwModal("<h3>这不是图片</h3><p class=\"m-sub\">请选一张 JPG / PNG 图片。</p>");
-              return;
-            }
-            readSquareImage(f, 240, function (data) {
-              if (!data) {
-                if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("这张图读不出来，换一张试试");
-                return;
-              }
-              imgData = data;
-              repaint();
-              if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("图片已选好，点「保存」生效");
-            });
-          };
-        }
-        const delBtn = document.getElementById("jwAvatarDel");
-        if (delBtn) delBtn.onclick = function () { imgData = ""; repaint(); };
-
-        document.querySelectorAll("#jwModal [data-avatar]").forEach((b) => {
-          b.onclick = () => {
-            picked = b.getAttribute("data-avatar");
-            imgData = "";            // 选图标就等于放弃照片
-            repaint();
-          };
-        });
-        document.getElementById("jwSaveProfile").onclick = () => {
-          const name = (document.getElementById("jwNick").value || "").trim() || "本地用户";
-          setProfile({ name: name, avatar: picked, avatarImg: imgData });
-          document.getElementById("jwModal").classList.remove("on");
-          renderMe();
-          if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("已保存");
-        };
-      }
-
-      function closeSettings() {
-        const p = document.getElementById("jwSettings");
-        if (p) p.classList.remove("on");
-      }
-
-      function openSettings() {
-        let p = document.getElementById("jwSettings");
-        if (!p) {
-          p = document.createElement("div");
-          p.id = "jwSettings";
-          document.body.appendChild(p);
-        }
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.9.0";
-        const collectOn = !(window.JWCollect && !window.JWCollect.enabled());
-        p.innerHTML =
-          '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
-          '<div class="s-body">' +
-          '<div class="s-group">' +
-          '<div class="s-row"><span>通知与提醒</span><small>即将开放</small></div>' +
-          '<div class="s-row"><span>账号与安全</span><small>本地用户 · 未登录</small></div>' +
-          '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">深空蓝</small></button>' +
-          '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
-          "</div>" +
-          '<div class="s-group">' +
-          '<div class="s-row"><span>隐私管理</span><small>匿名统计</small></div>' +
-          '<label class="s-row s-switch"><span>参与匿名数据统计</span><input type="checkbox" id="sCollect"></label>' +
-          '<p class="s-note">只收城市、职业、行业、收入区间、目标房价等统计口径；不收姓名、手机号、IP、精确位置。关掉后一次都不发。</p>' +
-          '<button type="button" class="s-row s-link" data-set="collected"><span>已收集个人信息清单</span><small>›</small></button>' +
-          "</div>" +
-          '<div class="s-group">' +
-          '<button type="button" class="s-row s-link" data-set="terms"><span>用户服务协议</span><small>›</small></button>' +
-          '<button type="button" class="s-row s-link" data-set="privacy"><span>隐私政策</span><small>›</small></button>' +
-          '<button type="button" class="s-row s-link" data-set="feedback"><span>建议与反馈</span><small>›</small></button>' +
-          "</div>" +
-          '<div class="s-group">' +
-          '<button type="button" class="s-row s-link" data-set="about"><span>关于经纬置业</span><small>' + esc(ver) + "</small></button>" +
-          '<button type="button" class="s-row s-link" data-set="clear"><span>清除本地数据</span><small>›</small></button>' +
-          "</div>" +
-          '<p class="s-ver">当前版本 ' + esc(ver) + "</p>" +
-          "</div>";
-        p.classList.add("on");
-
-        const ct = document.getElementById("sCollect");
-        if (ct) {
-          ct.checked = collectOn;
-          ct.onchange = function () {
-            if (window.JWCollect) window.JWCollect.setEnabled(ct.checked);
-            if (window.HousingApp && window.HousingApp.toast) {
-              window.HousingApp.toast(ct.checked ? "已开启匿名数据" : "已关闭，不再发送任何数据");
-            }
-          };
-        }
-
-        p.querySelectorAll("[data-set]").forEach((btn) => {
-          btn.onclick = function () {
-            const act = btn.getAttribute("data-set");
-            if (act === "back") { closeSettings(); return; }
-            if (act === "theme") { openThemePicker(); return; }
-            if (act === "guide") {
-              closeSettings();
-              if (window.JWOnboarding) window.JWOnboarding.open();
-              return;
-            }
-            if (act === "collected") {
-              showJwModal("<h3>已收集的个人信息</h3><p class=\"m-sub\">仅当你完成一次推演、且未关闭匿名统计时，收集：</p>" +
-                '<ul class="jw-list"><li>城市编码与城市能级</li><li>家庭人数 / 就业人数</li><li>职业、行业</li>' +
-                "<li>收入区间、支出区间、存款区间（不存精确收入）</li><li>目标房价区间、套内面积</li>" +
-                "<li>推荐租期 / 贷期 / 首付策略、风险姿态、是否有车、新房或二手房</li><li>可行方案数量、App 版本与平台</li></ul>" +
-                '<p class="m-sub">不收集：姓名、手机号、微信、IP、设备号、身份证、精确坐标、小区门牌。</p>');
-              return;
-            }
-            if (act === "terms") {
-              showJwModal("<h3>用户服务协议（摘要）</h3><p class=\"m-sub\">本产品提供的是决策参考，不是投资建议，也不构成任何购房、贷款承诺。模型基于公开数据与你输入的参数计算，结果会随利率、收入、政策变化而失效。你应自行核实房源、价格与贷款条件，并独立做出决定。</p>");
-              return;
-            }
-            if (act === "privacy") {
-              showJwModal("<h3>隐私政策（摘要）</h3><p class=\"m-sub\">我们只收集用于统计报告的最小必要信息，且做区间化处理；不收集可直接识别你身份的信息。匿名统计可在上一页随时关闭。收藏与浏览历史只保存在本机，清除 App 数据即删除。</p>");
-              return;
-            }
-            if (act === "feedback") {
-              showJwModal("<h3>建议与反馈</h3><p class=\"m-sub\">把问题截图、手机型号、Android 版本，以及页面左下角的版本号发到：<b>feedback@jingwei.app</b>（临时邮箱，正式上线前会换成真实地址）。</p>");
-              return;
-            }
-            if (act === "about") {
-              showJwModal("<h3>关于经纬置业</h3><p class=\"m-sub\">" + esc(ver) + " · 一个把 30 年账摊开的决策工具。</p>" +
-                '<p class="m-sub">四条底线：50% 小康线、70% 破产红线、0.9% 真实活期、2.5% 通胀。</p>' +
-                '<p class="m-sub">数据：42 城基准、2890 个区县、327 个楼盘、852 个户型、34 套二手房。</p>' +
-                '<p class="m-sub">免责：决策参考，不是投资建议。模型只帮你把账算清楚，不替你签字。</p>');
-              return;
-            }
-            if (act === "clear") {
-              showJwModal("<h3>清除本地数据</h3><p class=\"m-sub\">会删除收藏、浏览历史、推演次数和个人资料，不影响匿名统计的开关设置。确定吗？</p>" +
-                '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="jwClearYes">确定清除</button></div>');
-              const y = document.getElementById("jwClearYes");
-              if (y) y.onclick = function () {
-                ["jw_favs", "jw_history", "jw_runs", "jw_profile"].forEach((k) => { try { localStorage.removeItem(k); } catch (_) { } });
-                document.getElementById("jwModal").classList.remove("on");
-                renderMe();
-                if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("已清除本地数据");
-              };
-              return;
-            }
-          };
-        });
-      }
-
-      function renderMe() {
-        const box = $("mMeBody");
-        if (!box) return;
-        const ha = window.HousingApp || {};
-        const city = ha.currentCity || null;
-        const res = ha.currentResult || null;
-        const ver = ($("appBadge") && $("appBadge").textContent) || "V9.9.0";
-        const prof = getProfile();
-        const favs = readList(LS_FAV);
-        const his = readList(LS_HIS);
-        const runs = Number(localStorage.getItem("jw_runs") || 0) || 0;
-        const best = res && res.top_comprehensive && res.top_comprehensive[0];
-
-        const ar = $("anchorRentYear"), al = $("anchorLoanYear"), ad = $("anchorDownStrategy");
-        const planned = (ar && ar.value !== "" && al && al.value !== "")
-          ? ("租 " + ar.value + " 年 · 贷 " + al.value + " 年 · " + (ad ? ad.options[ad.selectedIndex].text : ""))
-          : "";
-        const typeLabel = best && best.house_type === "new" ? "新房（含维修基金）" : "二手房（含个税与中介费）";
-
-        box.innerHTML =
-          '<div class="m-prof">' +
-          '<button type="button" class="m-avatar" data-edit="profile">' +
-          (prof.avatarImg ? '<img src="' + prof.avatarImg + '" alt="头像">' : esc(prof.avatar || "🏠")) +
-          "</button>" +
-          '<div class="m-prof-main"><div class="m-prof-name">' + esc(prof.name || "本地用户") + "</div>" +
-          '<div class="m-prof-sub">' + esc(city ? city.name : "未选城市") + " · " + esc(ver) + "</div></div>" +
-          '<button type="button" class="m-icon-btn" data-open-settings="1" aria-label="设置">⚙️</button>' +
-          "</div>" +
-
-          '<div class="m-stats">' +
-          '<button type="button" class="m-stat" data-stat="history"><b>' + his.length + "</b><span>浏览</span></button>" +
-          '<button type="button" class="m-stat" data-stat="favs"><b>' + favs.length + "</b><span>收藏</span></button>" +
-          '<button type="button" class="m-stat" data-stat="runs"><b>' + runs + "</b><span>推演</span></button>" +
-          '<button type="button" class="m-stat" data-stat="plans"><b>' + (best ? "1" : "0") + "</b><span>已出方案</span></button>" +
-          "</div>" +
-
-          '<div class="m-card"><h4>我的方案</h4>' +
-          '<div class="m-row"><span class="t">上次推荐</span><span>' +
-          (best ? "租 " + best.rent_year + " 年 · 贷 " + best.loan_year + " 年，家底 " + wan(best.net_worth_end_wan) + " 万" : "还没跑过推演") +
-          "</span></div>" +
-          '<div class="m-row"><span class="t">我的打算</span><span>' + (planned || "还没填") + "</span></div>" +
-          '<div class="m-row"><span class="t">房屋类型</span><span>' + typeLabel + "</span></div>" +
-          '<div class="m-actions"><button class="m-btn" data-mact="go-sim">继续推演</button>' +
-          '<button class="m-btn plain" data-mact="go-anchor">' + (planned ? "改我的打算" : "填我的打算") + "</button></div></div>" +
-
-          "";
-
-        box.querySelectorAll("[data-stat]").forEach((b) => {
-          b.onclick = () => openStat(b.getAttribute("data-stat"));
-        });
-        box.querySelectorAll("[data-open-settings]").forEach((b) => {
-          b.onclick = () => openSettings();
-        });
-        const av = box.querySelector("[data-edit='profile']");
-        if (av) av.onclick = () => openProfileEdit();
-      }
+      /* ---------- V10.0 我的 / 设置 / 资料 / 统计 已拆到 js/78-me.js ----------
+         这里只留薄包装：92-mobile 里的旧调用点不用一个个改，逻辑都在模块里。 */
+      function showJwModal(html) { if (window.JWUI) window.JWUI.show(html); }
+      function renderMe() { if (window.JWMe) window.JWMe.renderMe(); }
+      function openSettings() { if (window.JWMe) window.JWMe.openSettings(); }
+      function closeSettings() { if (window.JWMe) window.JWMe.closeSettings(); }
+      function openStat(kind) { if (window.JWMe) window.JWMe.openStat(kind); }
+      function openProfileEdit() { if (window.JWMe) window.JWMe.openProfileEdit(); }
+      function renderMsg() { if (window.JWMsg) window.JWMsg.render(); else if (window.JWMe) window.JWMe.renderMe(); }
 
       /* ---------- 前 7 套方案（默认只给这些，大表收起来） ---------- */
       let schemeLists = null;

@@ -5,7 +5,7 @@
         const el = document.getElementById("errBanner");
         if (!el) return;
         el.style.display = "block";
-        el.textContent = "⚠️ 前端运行错误：" + msg + "（版本 V9.9.0，请把这条发给经纬）";
+        el.textContent = "⚠️ 前端运行错误：" + msg + "（版本 V10.0.0，请把这条发给经纬）";
       }
       window.addEventListener("error", function (e) {
         showErr((e.message || "未知错误") + " @ " + (e.filename || "").split("/").pop() + ":" + (e.lineno || 0));
@@ -25,6 +25,9 @@
       } catch (_) { }
       return "https://housing-api2.onrender.com";
     })();
+    // 顶层 const 不会挂到 window 上；拆出去的模块（78/80/82）要读它，显式暴露一份。
+    // 只读约定：别在别处改这个值。
+    try { window.API_HOST = API_HOST; } catch (_) { }
     const DEFAULT_FORM = {
       "houseTotalWan": 100, "initialSavingsWan": 40, "downRatio": 30,
       "monthIncomeNet": 6500, "monthExp": 2200, "propertyFee": 200,

@@ -81,9 +81,15 @@ export function initCollect(apiHost) {
     if (now - lastSent < 20000) return;    // 20 秒内只发一次，防止连点刷数据
     lastSent = now;
     try {
+      var _h = { "Content-Type": "application/json" };
+      // V10.0：登录时带上 token，服务端只关联内部数字 id（不是用户名），
+      // 这样同一账号换设备后，市场调研数据能接起来。
+      try {
+        if (window.JWAuth && window.JWAuth.token()) _h.Authorization = "Bearer " + window.JWAuth.token();
+      } catch (_) { }
       fetch(HOST + "/api/collect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: _h,
         body: JSON.stringify(body),
         keepalive: true
       }).catch(function () { /* 采集失败不能影响用户 */ });
