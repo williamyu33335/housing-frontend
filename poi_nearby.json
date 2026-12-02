@@ -26,62 +26,103 @@
    "city_name": "南宁",
    "zones": {
     "青秀区": {
-     "metro": 14,
-     "school": 14,
-     "hospital": 12,
-     "mall": 10,
-     "radius_m": 3000
+     "metro": 13,
+     "school": 12,
+     "hospital": 9,
+     "mall": 15,
+     "park": 11,
+     "market": 20,
+     "food": 21,
+     "night": 0,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:05+0800"
     },
     "西乡塘区": {
-     "metro": 8,
-     "school": 22,
-     "hospital": 28,
-     "mall": 20,
-     "radius_m": 3000
-    },
-    "江南区": {
-     "metro": 9,
-     "school": 28,
-     "hospital": 25,
-     "mall": 8,
-     "radius_m": 3000
-    },
-    "兴宁区": {
      "metro": 9,
      "school": 18,
-     "hospital": 62,
-     "mall": 11,
-     "radius_m": 3000
+     "hospital": 27,
+     "mall": 18,
+     "park": 9,
+     "market": 61,
+     "food": 48,
+     "night": 9,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:10+0800"
+    },
+    "江南区": {
+     "metro": 11,
+     "school": 26,
+     "hospital": 26,
+     "mall": 7,
+     "park": 25,
+     "market": 173,
+     "food": 44,
+     "night": 6,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:14+0800"
+    },
+    "兴宁区": {
+     "metro": 8,
+     "school": 17,
+     "hospital": 60,
+     "mall": 14,
+     "park": 28,
+     "market": 101,
+     "food": 38,
+     "night": 4,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:18+0800"
     },
     "良庆区": {
      "metro": 7,
      "school": 11,
      "hospital": 9,
      "mall": 5,
-     "radius_m": 3000
+     "park": 27,
+     "market": 24,
+     "food": 14,
+     "night": 1,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:22+0800"
     },
     "邕宁区": {
-     "metro": 2,
-     "school": 15,
-     "hospital": 19,
-     "mall": 5,
-     "radius_m": 3000
+     "metro": 1,
+     "school": 13,
+     "hospital": 18,
+     "mall": 7,
+     "park": 3,
+     "market": 43,
+     "food": 15,
+     "night": 3,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:26+0800"
     },
     "武鸣区": {
      "metro": 0,
-     "school": 12,
+     "school": 13,
      "hospital": 11,
      "mall": 12,
-     "radius_m": 3000
+     "park": 6,
+     "market": 57,
+     "food": 47,
+     "night": 1,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:30+0800"
     },
     "五象新区": {
      "metro": 5,
-     "school": 10,
-     "hospital": 7,
+     "school": 12,
+     "hospital": 6,
      "mall": 9,
-     "radius_m": 3000
+     "park": 1,
+     "market": 16,
+     "food": 22,
+     "night": 0,
+     "radius_m": 3000,
+     "captured_at": "2026-12-01T22:35:34+0800"
     }
-   }
+   },
+   "source": "高德 place/around（圆心为片区坐标，GCJ-02 请求）"
   }
  },
  "radius_note": "南宁八区按 3km 半径采集（片区级生活圈）；房源级以后用 1km"

@@ -65,6 +65,10 @@
           drawProvinces(true);
         }
       } catch (_) { }
+      // V9.8：周边 POI、选中的房源光点、1.5 公里圆也是坐标数据，切底图必须一起换算。
+      // 以前只重画了楼盘/房源/边界，结果切到高德后"周边点"整体偏 500 米。
+      try { if (window.__redrawPoiForBasemap) window.__redrawPoiForBasemap(); } catch (_) { }
+      try { if (window.__redrawHighlightForBasemap) window.__redrawHighlightForBasemap(); } catch (_) { }
     }
     window.__refreshGeoForBasemap = refreshGeoForBasemap;
 

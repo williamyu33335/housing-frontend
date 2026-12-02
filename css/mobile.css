@@ -2046,3 +2046,53 @@
         0%, 100% { box-shadow: 0 8px 22px rgba(56, 189, 248, .35); }
         50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, .18), 0 8px 22px rgba(56, 189, 248, .5); }
       }
+
+      /* ============================================================
+         V9.8 房源列表：新房楼盘卡片 / 筛选栏 6 项 / 头像
+         ============================================================ */
+      .m-proj .m-lcard-top b { font-size: 15.5px; }
+      .m-proj .m-price { font-size: 15px; }
+
+      /* 筛选栏 6 个入口：390px 一屏放不下就横向滑，不压缩字号 */
+      #mListFilter { gap: 6px; }
+      #mListFilter button { flex: 0 0 auto; }
+
+      /* 报告末尾的入口：手机上要落在手指够得到的地方，别被 Tab 条盖住 */
+      .match-footer { margin-bottom: calc(8px + var(--m-safe, 0px)); }
+
+      .jw-avatar-edit .m-btn { width: 100%; }
+
+      /* V9.8 修一个真 bug：桌面规则 body[data-view="result"] #paramPocket 会把
+         「改参数」口袋在「房源 / 我的 / 消息 / 地图」Tab 上也显示出来，
+         正好压住卡片文字。手机上只允许它在"推演结果"屏出现。 */
+      @media (max-width: 760px) {
+        body[data-mtab] #paramPocket { display: none !important; }
+        body[data-mtab="sim"][data-mscreen="result"] #paramPocket { display: flex !important; }
+      }
+
+      /* V9.8 房源搜索框（贝壳第一屏也是搜索） */
+      .m-searchbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 2px 0 10px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: rgba(148, 163, 184, .12);
+        border: 1px solid rgba(148, 163, 184, .22);
+      }
+
+      .m-searchbar span { font-size: 14px; opacity: .8; }
+
+      .m-searchbar input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 13.5px;
+        font-family: inherit;
+      }
+
+      .m-searchbar input::placeholder { color: #94a3b8; }

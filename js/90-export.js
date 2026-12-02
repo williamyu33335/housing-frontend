@@ -24,8 +24,11 @@
       loadListings: loadListings,
       apiHost: API_HOST,
       get listings() { return listingsAll; },
-      // 🏗 V9.0：新房户型数据晚到时补画手机端「房源」屏
-      repaintMobileHuxing: function () { try { paintMobileHuxing(); } catch (_) { } },
+      // 🏗 V9.0：新房数据晚到时补画手机端「房源」屏（V9.8 起改叫"在售楼盘"，
+      //     真正实现在 92-mobile 的 IIFE 里，所以走 window 挂的那个入口）
+      repaintMobileHuxing: function () {
+        try { if (window.__repaintNewhome) window.__repaintNewhome(); } catch (_) { }
+      },
       // 🏗 V8.12：楼盘 + 在售户型（匹配面板要按预算筛户型，不能只筛二手房）
       get projects() { return (projectsData && projectsData.items) || []; },
       toast: showToast

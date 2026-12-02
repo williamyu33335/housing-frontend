@@ -14,8 +14,8 @@
       document.body.dataset.view = v;
 
       // 入口是"结果视图专属的导航"：参数页不需要它，匹配页由匹配面板自己收尾
-      if (v === "result") { try { ensureMatchDock(); } catch (_) { } }
-      else { removeMatchDock(); }
+      if (v === "result") { try { ensureMatchDock(); } catch (_) { } try { ensureMatchFooter(); } catch (_) { } }
+      else { removeMatchDock(); removeMatchFooter(); }
 
       // 📱 手机端：视图和 Tab / 二级屏是一套状态，必须一起切，否则会出现"两块面板叠着"
       if (window.innerWidth <= 760 && window.MApp) {
@@ -62,6 +62,37 @@
       const d = document.getElementById("matchDock");
       if (d) d.remove();
     }
+
+    /* 🔻 V9.8 报告末尾的第二个入口。
+       用户的原话：报告看完想去找房，还得一路滑回最上面点入口，太烦。
+       所以顶部保留一个（读的时候随时能点），末尾再放一个（读完顺手点）。
+       两处调的是同一个动作，不各写一套逻辑。 */
+    function ensureMatchFooter() {
+      let rp = document.getElementById("rightPanel");
+      if (!rp) return;
+      let f = document.getElementById("matchFooter");
+      if (!f) {
+        f = document.createElement("div");
+        f.id = "matchFooter";
+        f.className = "match-footer";
+        f.innerHTML =
+          '<div class="mf-hint">看完这些，想让系统按你现在的参数重新挑一遍？</div>' +
+          '<button type="button" class="mf-btn" id="matchFooterBtn">根据目前情况，查看最推荐的房子 →</button>';
+        const btn = f.querySelector("#matchFooterBtn");
+        if (btn) btn.onclick = function () {
+          if (window.MApp && window.MApp.openMatchPanel) window.MApp.openMatchPanel();
+          else if (typeof showToast === "function") showToast("房源匹配还没准备好，稍后再试");
+        };
+      }
+      // 永远保持在面板最末：arrangeResult 会把假设说明挪到最后，这里跟着再挪一次
+      rp.appendChild(f);
+    }
+
+    function removeMatchFooter() {
+      const f = document.getElementById("matchFooter");
+      if (f) f.remove();
+    }
+    window.__ensureMatchFooter = ensureMatchFooter;
 
     /* 📋 回参数：左侧口袋点一下就开。
        桌面端要把左栏重新 show 出来（结果视图只把左栏 display:none，没清 .show）；
@@ -256,9 +287,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V9.7.0 · ${src}`;
+          if (badge) badge.textContent = `V9.8.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V9.7.0 · ${src}`;
+          if (chip) chip.textContent = `V9.8.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");
