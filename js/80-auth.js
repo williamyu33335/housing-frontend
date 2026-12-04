@@ -147,6 +147,7 @@
     if (!ui) return;
     var current = mode === "register" ? "register" : "login";
     var loginBy = "code";          // code | password（登录时）
+    var phoneCache = "";           // 切"用密码登录"时不能把刚填的手机号清掉
 
     function html() {
       var isReg = current === "register";
@@ -158,7 +159,8 @@
         '<button type="button" data-auth-mode="register" class="' + (isReg ? "on" : "") + '">注册</button>' +
         "</div>" +
         '<div class="auth-form">' +
-        '<label class="jw-field">手机号<input id="authPhone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号"></label>' +
+        '<label class="jw-field">手机号<input id="authPhone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号" value="' +
+        String(phoneCache).replace(/"/g, "&quot;") + '"></label>' +
         (pwdLogin
           ? '<label class="jw-field">密码<input id="authPass" type="password" autocomplete="current-password" placeholder="你的登录密码"></label>'
           : '<label class="jw-field">验证码' +
@@ -170,6 +172,10 @@
           : "") +
         '<p class="auth-note">手机号只用于登录与账号安全，不写进市场调研表。<br>' +
         "同一个账号在同一台设备登录一次后，下次不用再验证码；换设备或清缓存才会重新验证。</p>" +
+        (isReg
+          ? '<p class="auth-note" style="color:#fbbf24;">当前为内测阶段：注册需要邀请（短信通道尚未开通）。<br>' +
+            "内测账号请回到「登录」，点下面的「用密码登录」。</p>"
+          : "") +
         '<p class="auth-err" id="authErr"></p>' +
         '<button type="button" class="m-btn" id="authSubmit">' + (isReg ? "注册并登录" : (pwdLogin ? "登录" : "登录")) + "</button>" +
         (current === "login"
@@ -181,13 +187,29 @@
     }
 
     function bind() {
+      var phoneInput = document.getElementById("authPhone");
+      if (phoneInput) {
+        phoneInput.addEventListener("input", function () { phoneCache = phoneInput.value || ""; });
+      }
       document.querySelectorAll("#jwModal [data-auth-mode]").forEach(function (b) {
-        b.onclick = function () { current = b.getAttribute("data-auth-mode"); html(); };
+        b.onclick = function () {
+          phoneCache = (document.getElementById("authPhone") || {}).value || phoneCache;
+          current = b.getAttribute("data-auth-mode");
+          html();
+        };
       });
       var by = document.getElementById("authSwitchBy");
-      if (by) by.onclick = function () { loginBy = loginBy === "code" ? "password" : "code"; html(); };
+      if (by) by.onclick = function () {
+        phoneCache = (document.getElementById("authPhone") || {}).value || phoneCache;
+        loginBy = loginBy === "code" ? "password" : "code";
+        html();
+      };
       var tl = document.getElementById("authToLogin");
-      if (tl) tl.onclick = function () { current = "login"; html(); };
+      if (tl) tl.onclick = function () {
+        phoneCache = (document.getElementById("authPhone") || {}).value || phoneCache;
+        current = "login";
+        html();
+      };
       var send = document.getElementById("authSend");
       if (send) send.onclick = doSend;
       var sub = document.getElementById("authSubmit");

@@ -267,7 +267,7 @@
       p.id = "jwSettings";
       document.body.appendChild(p);
     }
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V11.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V12.1.0";
     var collectOn = !(window.JWCollect && !window.JWCollect.enabled());
     var user = window.JWAuth && window.JWAuth.user();
     var accountLine = user ? ((user.phone_masked || "") + " · 已登录") : "未登录 · 本机";
@@ -276,6 +276,7 @@
       '<div class="s-body">' +
       '<div class="s-group">' +
       '<button type="button" class="s-row s-link" data-set="account"><span>账号与安全</span><small>' + esc(accountLine) + "</small></button>" +
+      '<button type="button" class="s-row s-link" data-set="sales"><span>销售中心</span><small>上传与管理房源</small></button>' +
       '<div class="s-row"><span>消息</span><small>一对一聊天 · 自动刷新</small></div>' +
       '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">深空蓝</small></button>' +
       '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
@@ -313,6 +314,7 @@
         var act = btn.getAttribute("data-set");
         if (act === "back") { closeSettings(); return; }
         if (act === "account") { openAccount(); return; }
+        if (act === "sales") { closeSettings(); if (window.JWSales) window.JWSales.open(); return; }
         if (act === "theme") { openThemePicker(); return; }
         if (act === "guide") { closeSettings(); if (window.JWOnboarding) window.JWOnboarding.open(); return; }
         if (act === "collected") {
@@ -339,7 +341,7 @@
         if (act === "about") {
           showModal("<h3>关于经纬置业</h3><p class=\"m-sub\">" + esc(ver) + " · 一个把 30 年账摊开的决策工具。</p>" +
             '<p class="m-sub">四条底线：50% 小康线、70% 破产红线、0.9% 真实活期、2.5% 通胀。</p>' +
-            '<p class="m-sub">数据：42 城基准、2890 个区县、332 个楼盘、852 个户型、34 套二手房。</p>' +
+            '<p class="m-sub">数据：42 城基准、2890 个区县、332 个楼盘、852 个户型、1725 套二手房（2026 年 12 月采集，挂牌价）。</p>' +
             '<p class="m-sub">免责：决策参考，不是投资建议。模型只帮你把账算清楚，不替你签字。</p>');
           return;
         }
@@ -426,13 +428,22 @@
   }
 
   /* ---------------- 我的页面 ---------------- */
+  function salesLine(user) {
+    var st = (user && user.agent_status) || "";
+    if (st === "active") return "经纪人 · 已认证";
+    if (st === "pending") return "已经申请 · 审核中";
+    if (st === "rejected") return "申请未通过";
+    if (st === "suspended") return "已暂停";
+    return "普通用户（买家）";
+  }
+
   function renderMe() {
     var box = $("mMeBody");
     if (!box) return;
     var ha = window.HousingApp || {};
     var city = ha.currentCity || null;
     var res = ha.currentResult || null;
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V11.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V12.1.0";
     var prof = getProfile();
     var favs = readList("jw_favs");
     var his = readList("jw_history");
@@ -479,13 +490,26 @@
         ? '<div class="m-card"><h4>账号</h4>' +
           '<div class="m-row"><span class="t">手机号</span><span>' + esc(user.phone_masked || "") + "</span></div>" +
           '<div class="m-actions"><button class="m-btn plain" data-account="logout">退出登录</button></div></div>'
-        : "");
+        : "") +
+
+      /* V12 销售入口：买家看到的是"想卖房"，销售看到的是"我的房源 + 上传" */
+      '<div class="m-card"><h4>销售中心</h4>' +
+      '<div class="m-row"><span class="t">身份</span><span>' + esc(salesLine(user)) + "</span></div>" +
+      '<p class="m-note">想把房子挂到这里，自己上传小区、价格、照片就行；平台只审核，不替你定价。</p>' +
+      '<div class="m-actions"><button class="m-btn' + (user && user.agent_status === "active" ? "" : " plain") +
+      '" data-sales="open">' + (user && user.agent_status === "active" ? "进入销售中心" : "申请成为销售") + "</button></div></div>";
 
     box.querySelectorAll("[data-stat]").forEach(function (b) {
       b.onclick = function () { openStat(b.getAttribute("data-stat")); };
     });
     box.querySelectorAll("[data-open-settings]").forEach(function (b) {
       b.onclick = function () { openSettings(); };
+    });
+    box.querySelectorAll("[data-sales]").forEach(function (b) {
+      b.onclick = function () {
+        if (window.JWSales) window.JWSales.open();
+        else toast("销售模块还没加载");
+      };
     });
     box.querySelectorAll("[data-account]").forEach(function (b) {
       b.onclick = function () {

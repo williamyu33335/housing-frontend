@@ -223,6 +223,26 @@
     setTimeout(function () { $("chatInput").focus(); }, 300);
   }
 
+  /* 从别处（房源详情「联系经纪人」）直接开一个会话：
+     chat_id 已经由后端建好，这里只负责把聊天页打开，并预填一句开场白。 */
+  function openChatById(chatId, peer) {
+    if (!chatId) return;
+    if (!authed()) { window.JWAuth && window.JWAuth.openLogin(); return; }
+    var chat = {
+      id: Number(chatId),
+      peer_nickname: (peer && peer.nickname) || "经纪人",
+      peer_phone_masked: (peer && peer.company) || ""
+    };
+    openChat(chat);
+    var input = $("chatInput");
+    if (input && !input.value) {
+      input.value = "你好，我想问一下这套房的情况。";
+      input.style.height = "auto";
+      input.style.height = Math.min(120, input.scrollHeight) + "px";
+      setTimeout(function () { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 350);
+    }
+  }
+
   function closeChat() {
     var page = $("chatPage");
     if (page) page.classList.remove("on");
@@ -380,6 +400,7 @@
     stop: stop,
     onAuthChanged: onAuthChanged,
     refreshUnread: refreshUnread,
+    openChatById: openChatById,
     polling: function () { return true; },
     setPolling: function () { }
   };

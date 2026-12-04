@@ -127,8 +127,8 @@
     const hasCustom = (st.priceMin !== "" && st.priceMin != null) || (st.priceMax !== "" && st.priceMax != null);
     if (hasCustom) {
       const v = mode === "unit" ? Number(unitYuan) : Number(totalWan);
-      const lo = (st.priceMin === "" || st.priceMin == null) ? 0 : Number(st.priceMin) * (mode === "unit" ? 1000 : 1);
-      const hi = (st.priceMax === "" || st.priceMax == null) ? Infinity : Number(st.priceMax) * (mode === "unit" ? 1000 : 1);
+      const lo = (st.priceMin === "" || st.priceMin == null) ? 0 : Number(st.priceMin);
+      const hi = (st.priceMax === "" || st.priceMax == null) ? Infinity : Number(st.priceMax);
       if (!(v > 0)) return false;
       return v >= lo && v <= hi;
     }
@@ -192,6 +192,58 @@
     const ab = bandOf(AREA, st.area);
     if (!areaOverlap(x.area_sqm, x.area_sqm, ab)) return false;
     return true;
+  }
+
+  /* ---------------- 筛选 → 接口参数（V12 筛选下推的唯一翻译处） ----------------
+     档位是界面概念，服务端只认数字区间。这里把两者对上，
+     并保证边界与本地 matchUsed 一致（档位是"含下界、不含上界"）：
+       · 上界减一个最小单位，避免 80 万同时落进"50-80"和"80-100"；
+       · "5 室"是 5 室及以上，翻译成 rooms_gte=5，不是 rooms=5。
+     规则只写在 70-filter-sheet.js 一处，92-mobile 不再自己拼参数。 */
+  function toQuery(st) {
+    const out = {
+      districts: (st.districts || []).join(","),
+      blocks: (st.blocks || []).join(","),
+      rooms: "",
+      rooms_gte: "",
+      sort: st.sort || "default",
+      q: st.q || ""
+    };
+    const mode = st.priceMode === "unit" ? "unit" : "total";
+    const hasCustom = (st.priceMin !== "" && st.priceMin != null) || (st.priceMax !== "" && st.priceMax != null);
+    let lo = null, hi = null;
+    if (hasCustom) {
+      lo = (st.priceMin === "" || st.priceMin == null) ? null : Number(st.priceMin);
+      hi = (st.priceMax === "" || st.priceMax == null) ? null : Number(st.priceMax);
+      if (mode === "unit") {
+        if (lo != null) out.min_unit_price = lo;
+        if (hi != null) out.max_unit_price = hi;
+      } else {
+        if (lo != null) out.min_price_wan = lo;
+        if (hi != null) out.max_price_wan = hi;
+      }
+    } else {
+      const band = bandOf(mode === "unit" ? PRICE_UNIT : PRICE_TOTAL, st.priceBand);
+      if (band.v) {
+        const hiAdj = band.hi >= 1e9 ? null : (mode === "unit" ? band.hi - 1 : band.hi - 0.01);
+        if (mode === "unit") {
+          out.min_unit_price = band.lo;
+          if (hiAdj != null) out.max_unit_price = hiAdj;
+        } else {
+          out.min_price_wan = band.lo;
+          if (hiAdj != null) out.max_price_wan = hiAdj;
+        }
+      }
+    }
+    const ab = bandOf(AREA, st.area);
+    if (ab.v) {
+      out.min_area = ab.lo;
+      if (ab.hi < 1e9) out.max_area = ab.hi - 0.01;
+    }
+    const rooms = (st.rooms || []).filter((v) => v !== "5");
+    if (rooms.length) out.rooms = rooms.join(",");
+    if ((st.rooms || []).indexOf("5") >= 0) out.rooms_gte = 5;
+    return out;
   }
 
   /* ---------------- 文案与激活态 ---------------- */
@@ -473,7 +525,7 @@
     matchProject: matchProject, matchUsed: matchUsed,
     sortProjects: sortProjects,
     labelOf: labelOf, isActive: isActive, activeCount: activeCount,
-    parseRooms: parseRooms, dateVal: dateVal,
+    parseRooms: parseRooms, dateVal: dateVal, toQuery: toQuery,
     open: open, close: close
   };
 })();

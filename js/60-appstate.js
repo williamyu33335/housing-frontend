@@ -244,7 +244,7 @@
           // ⏱️ 必须带超时：Render 冷启动要几十秒，这里挂住会把整个首屏
           //    （城市下拉、?city= 预选、周边数据）一起拖死。
           const res = await fetch(`${API_HOST}/api/gis/regions`, {
-            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(3500) : undefined
+            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
           });
           if (!res.ok) throw new Error("后端API不可用");
           const json = await res.json();
@@ -256,7 +256,7 @@
         // 🗄️ V7.0：优先使用数据库里的城市表，失败则用内置 CITY_DB
         try {
           const rc = await fetch(`${API_HOST}/api/cities`, {
-            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(3500) : undefined
+            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
           });
           if (rc.ok) {
             const jc = await rc.json();
@@ -287,9 +287,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V11.0.0 · ${src}`;
+          if (badge) badge.textContent = `V12.1.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V11.0.0 · ${src}`;
+          if (chip) chip.textContent = `V12.1.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");

@@ -384,8 +384,9 @@
       if (!cityCode || listingsLoading) return;
       listingsLoading = true;
       try {
-        const res = await fetch(`${API_HOST}/api/listings?city_code=${cityCode}&limit=500`, {
-          signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(4000) : undefined
+        // V12：地图只要位置和价格，接口返回的是精简行；400 个点在手机上已经够看
+        const res = await fetch(`${API_HOST}/api/listings?city_code=${cityCode}&limit=400`, {
+          signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(9000) : undefined
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const json = await res.json();
