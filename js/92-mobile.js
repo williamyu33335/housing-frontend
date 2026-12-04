@@ -722,12 +722,28 @@
           if (!res.ok) throw new Error("HTTP " + res.status);
           renderMatch(await res.json(), p);
         } catch (e) {
-          const rows = (ha.listings || []).slice();
           const msg = String((e && e.message) || e);
-          if (rows.length && /404|HTTP 5\d\d/.test(msg)) {
-            // 后端还是旧版：本地按同一套规则算，并标明来源
-            renderMatch(localMatch(p, rows), p);
-            return;
+          // 后端 5xx / 404：先尽量拿一份房源池，在本地按同一套规则算。
+          // （V12.1 线上就遇到过：main.py 升级了、listings_match.py 没传，
+          //   接口 500，但房源池接口是好的——不能因此让用户看不到匹配结果。）
+          if (/404|HTTP 5\d\d/.test(msg)) {
+            let rows = (ha.listings || []).slice();
+            if (!rows.length) {
+              try {
+                const rr = await fetch((ha.apiHost || "") + "/api/listings?city_code=" +
+                  encodeURIComponent(p.city_code || "450100") + "&limit=500", {
+                  signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
+                });
+                const jj = await rr.json();
+                rows = (jj && jj.data) || [];
+              } catch (_) { rows = []; }
+            }
+            if (rows.length) {
+              const local = localMatch(p, rows);
+              local.__local = true;
+              renderMatch(local, p);
+              return;
+            }
           }
           const sleepy = /abort|timeout|timed out|failed to fetch/i.test(msg);
           box.innerHTML = '<div class="m-note" style="color:#fcd34d;">' +
@@ -815,7 +831,8 @@
       }
 
       function poiOf(any) {
-        // V8.10：优先这套房自己的周边数据，没有才退回片区
+        // V13：后端匹配结果已经带了房源级便利分（来自本地 POI 库），优先用它
+        if (any && typeof any.amenity_score === "number") return any.amenity_score;
         try { return amenityScoreOfRow(any, currentPref); } catch (_) { return null; }
       }
 
@@ -838,14 +855,19 @@
         const rows = panelRows.slice(0, panelShown);
         grid.innerHTML = rows.map((x, i) => {
           const pps = x.price_sqm ? Math.round(x.price_sqm) : null;
-          const info = (window.__amenityInfoFor && window.__amenityInfoFor(x, currentPref)) || null;
+          const backendScore = typeof x.amenity_score === "number" ? x.amenity_score : null;
+          const info = backendScore == null
+            ? ((window.__amenityInfoFor && window.__amenityInfoFor(x, currentPref)) || null)
+            : null;
           const metro = info && info.items ? info.items.filter((it) => it.key === "metro")[0] : null;
-          const poiLine = info && info.score != null
-            ? '<div class="mp-poi">🧭 周边便利 ' + info.score + " 分" +
-              (info.level === "listing"
-                ? (metro && metro.near != null ? " · 最近地铁 " + metro.near + " 米" : " · 按这套房坐标量")
-                : " · 片区级（还没有这套房的楼下数据）") + "</div>"
-            : "";
+          const poiLine = backendScore != null
+            ? '<div class="mp-poi">🧭 周边便利 ' + backendScore + " 分 · 按这套房坐标量</div>"
+            : (info && info.score != null
+              ? '<div class="mp-poi">🧭 周边便利 ' + info.score + " 分" +
+                (info.level === "listing"
+                  ? (metro && metro.near != null ? " · 最近地铁 " + metro.near + " 米" : " · 按这套房坐标量")
+                  : " · 片区级（还没有这套房的楼下数据）") + "</div>"
+              : "");
           return '<div class="mp-card" data-card="' + i + '">' +
             '<div style="display:flex;justify-content:space-between;gap:8px;">' +
             "<b>" + esc(x.community || "未命名小区") + "</b>" +
@@ -894,9 +916,13 @@
         const area = Number(p.target_area_sqm) || 0;
         if (!(budget > 0) && !(area > 0)) return [];
         const out = [];
+        const seen = new Set();
         items.forEach((proj) => {
           (proj.huxing || []).forEach((h) => {
             if (!(h.total > 0) || !(h.area > 0)) return;   // 没有参考总价的没法比价
+            // 同一个楼盘同面积同总价的户型会出现多次（页面重复行），只留一条
+            const key = [proj.name, Math.round(h.area * 10), Math.round(h.total * 10)].join("|");
+            if (seen.has(key)) return;
             let score = 0;
             if (budget > 0) {
               const dp = (h.total - budget) / budget * 100;
@@ -908,6 +934,7 @@
               if (Math.abs(da) > 18) return;
               score += Math.abs(da) * 0.6;
             }
+            seen.add(key);
             out.push({ proj, h, score });
           });
         });
@@ -933,15 +960,15 @@
           p.target_area_sqm > 0 ? wan(p.target_area_sqm, 0) + " ㎡" : "",
         ].filter(Boolean).join(" / ");
         box.innerHTML =
-          '<div style="margin-top:14px;padding-top:10px;border-top:2px dashed rgba(146,64,14,.35);">' +
-          '<div style="font-size:14px;font-weight:800;color:#451a03;">🏗 新房在售户型 · ' +
+          '<div class="mp-hux">' +
+          '<div class="mp-hux-head">🏗 新房在售户型 · ' +
           hits.length + " 个对得上" + (cond ? "（按你的 " + cond + "）" : "") + "</div>" +
-          '<div style="font-size:12px;color:#78350f;margin:2px 0 8px;">' +
+          '<div class="mp-hux-sub">' +
           "期房，参考总价是页面标价（不是成交价）；面积是建面，到手要减公摊。</div>" +
-          '<div class="mp-grid" style="margin-top:8px;">' +
+          '<div class="mp-grid">' +
           shown.map((x) =>
-            '<div class="mp-card" style="cursor:default;">' +
-            '<div style="display:flex;justify-content:space-between;gap:8px;">' +
+            '<div class="mp-card">' +
+            '<div class="mp-card-top">' +
             "<b>" + esc(x.proj.name) + "</b>" +
             '<span class="mp-price">' + wan(x.h.total) + " 万</span></div>" +
             '<div class="mp-meta">' + (x.h.room ? esc(x.h.room) + " · " : "") +
@@ -954,7 +981,7 @@
             "</div></div>").join("") +
           "</div>" +
           (hits.length > shown.length
-            ? '<div class="m-note" style="margin-top:6px;">还有 ' + (hits.length - shown.length) +
+            ? '<div class="mp-more" style="cursor:default;">还有 ' + (hits.length - shown.length) +
               " 个在售——点上面的筛选可以继续收窄。</div>"
             : "") +
           "</div>";
@@ -1564,6 +1591,23 @@
         };
       }
 
+      /* 套内面积：有实测用实测；没有就按公摊率估一个，并写明"约" */
+      function liveAreaText(x) {
+        const live = Number(x && x.live_area_sqm) || 0;
+        if (live > 0) return wan(live, 1) + " ㎡";
+        const built = Number(x && x.area_sqm) || 0;
+        if (!built) return "—";
+        // 二手房默认公摊 15%、新房 22%（和引擎一致）；只有类型不明时才读输入框
+        let share;
+        if (x && x.house_type === "new") share = 22;
+        else if (x && x.house_type === "used") share = 15;
+        else {
+          share = Number((document.getElementById("publicSharePct") || {}).value);
+          if (!(share >= 0 && share <= 45)) share = 15;
+        }
+        return "约 " + wan(built * (1 - share / 100), 1) + " ㎡";
+      }
+
       function openListingDetailByData(x, origin) {
         if (!x) return;
         // 记下"从哪来"，只为了返回按钮知道该回哪；关闭时绝不再打开别的界面
@@ -1630,7 +1674,7 @@
           (exact ? "精确到小区" : "只到区（区位中心近似）") + "</span></div>" +
           '<div class="lp-facts">' +
           '<div><div class="k">建面</div><div class="v">' + wan(x.area_sqm, 1) + " ㎡</div></div>" +
-          '<div><div class="k">套内</div><div class="v">' + wan(x.live_area_sqm, 1) + " ㎡</div></div>" +
+          '<div><div class="k">套内</div><div class="v">' + liveAreaText(x) + "</div></div>" +
           '<div><div class="k">户型</div><div class="v">' +
           (x.bedrooms ? (/室/.test(String(x.bedrooms)) ? x.bedrooms : x.bedrooms + " 室") : "—") + "</div></div>" +
           '<div><div class="k">区位</div><div class="v">' + esc(x.district_name || "—") + "</div></div>" +
@@ -2261,7 +2305,12 @@
         const title = $("mListTitle");
         if (title) title.textContent = (city ? city.name : "南宁") + "在售房源";
         if ($("mListSub")) $("mListSub").textContent = "正在读取房源…";
-        if (box) { box.dataset.loaded = ""; box.innerHTML = '<div class="m-empty">正在读取…</div>'; }
+        if (box) {
+          box.dataset.loaded = "";
+          // 骨架屏：比一行"正在读取…"更像一个产品，也让等待感觉短一点
+          box.innerHTML = '<div class="m-skel tall"></div><div class="m-skel"></div>' +
+            '<div class="m-skel"></div><div class="m-skel"></div>';
+        }
         if (!window.JWL) {
           if (box) box.innerHTML = '<div class="m-empty">房源模块还没接上。</div>';
           return;

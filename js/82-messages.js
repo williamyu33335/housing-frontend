@@ -189,7 +189,7 @@
       "</div>" +
       '<div class="chat-list" id="chatList"></div>' +
       '<div class="chat-compose">' +
-      '<textarea id="chatInput" maxlength="500" rows="1" placeholder="说点具体的：预算、片区、打算租几年贷几年"></textarea>' +
+      '<textarea id="chatInput" maxlength="500" rows="1" placeholder="问预算、片区、租几年…"></textarea>' +
       '<button type="button" class="chat-send" id="chatSend">发送</button>' +
       "</div>";
     document.body.appendChild(page);
@@ -255,6 +255,9 @@
 
   function loadChatMessages(append) {
     if (!currentChat) return;
+    // 首屏还没回来时若轮询先到（Neon 慢的时候会发生），after_id 还是 0，
+    // 直接 append 会把同一条消息画两遍。这种情况退回"整页重载"。
+    if (append && (!chatLastId || !chatItems.length)) append = false;
     var after = append ? chatLastId : 0;
     api("/api/chats/" + currentChat.id + "/messages?after_id=" + after + "&limit=60")
       .then(function (j) {
@@ -281,7 +284,7 @@
     var me = window.JWAuth && window.JWAuth.user();
     box.innerHTML = chatItems.map(function (m) {
       var mine = me && Number(m.from_user) === Number(me.id);
-      return '<div class="chat-row' + (mine ? " mine" : "") + '">' +
+      return '<div class="chat-row' + (mine ? " mine" : "") + (m._pending ? " pending" : "") + '">' +
         '<div class="chat-bubble"><div class="chat-meta">' +
         (mine ? "我" : esc(currentChat && currentChat.peer_nickname || "对方")) + " · " + esc(clock(m.created_at)) +
         "</div><div class=\"chat-text\">" + esc(m.text) + "</div></div></div>";
@@ -306,19 +309,36 @@
     if (!text) return;
     var btn = $("chatSend");
     if (btn) btn.disabled = true;
+    var me = window.JWAuth && window.JWAuth.user();
+    // 乐观发送：先把自己的气泡画出来，网络慢也不会像"点了没反应"
+    var tmp = {
+      id: -Date.now(), conversation_id: currentChat.id,
+      from_user: me ? Number(me.id) : 0, text: text,
+      created_at: new Date().toISOString(), _pending: true
+    };
+    chatItems.push(tmp);
+    paintChat();
+    scrollChatBottom();
+    input.value = "";
+    input.style.height = "auto";
     api("/api/chats/" + currentChat.id + "/messages", {
       method: "POST", body: JSON.stringify({ text: text })
     }).then(function (j) {
+      var i = chatItems.indexOf(tmp);
       if (j && j.message) {
-        chatItems.push(j.message);
+        if (i >= 0) chatItems[i] = j.message; else chatItems.push(j.message);
         chatLastId = Math.max(chatLastId, j.message.id);
-        paintChat();
-        scrollChatBottom();
+      } else if (i >= 0) {
+        chatItems.splice(i, 1);
       }
-      input.value = "";
-      input.style.height = "auto";
+      paintChat();
+      scrollChatBottom();
       if (btn) btn.disabled = false;
     }).catch(function (e) {
+      var i = chatItems.indexOf(tmp);
+      if (i >= 0) chatItems.splice(i, 1);
+      paintChat();
+      if (!input.value) input.value = text;
       toast(e && e.message ? e.message : "发不出去，检查网络或登录状态");
       if (btn) btn.disabled = false;
     });

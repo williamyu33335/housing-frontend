@@ -5,7 +5,7 @@
         const el = document.getElementById("errBanner");
         if (!el) return;
         el.style.display = "block";
-        el.textContent = "⚠️ 前端运行错误：" + msg + "（版本 V12.1.0，请把这条发给经纬）";
+        el.textContent = "⚠️ 前端运行错误：" + msg + "（版本 V13.0.0，请把这条发给经纬）";
       }
       window.addEventListener("error", function (e) {
         showErr((e.message || "未知错误") + " @ " + (e.filename || "").split("/").pop() + ":" + (e.lineno || 0));
@@ -47,3 +47,18 @@
       { "name": "武鸣区", "lat": 23.16, "lng": 108.27, "house_ref": 55, "rent_ref": 1200, "price_sqm": 6100, "commute_min": 55, "desc": "教育园区，大学城，价格极低" },
       { "name": "五象新区", "lat": 22.72, "lng": 108.35, "house_ref": 120, "rent_ref": 2500, "price_sqm": 13300, "commute_min": 20, "desc": "自治区级重点发展新区，总部基地" }
     ];
+
+    // V13：给 Render 免费实例"保温"。它闲置约 15 分钟会睡，醒来要 20~30 秒；
+    // 前台每 10 分钟轻轻碰一下健康检查，用户真正操作时就不用等冷启动。
+    (function () {
+      let last = 0;
+      function warm() {
+        if (document.hidden) return;
+        if (Date.now() - last < 9 * 60 * 1000) return;
+        last = Date.now();
+        try { fetch(API_HOST + "/api/health/db", { cache: "no-store" }).catch(function () { }); } catch (_) { }
+      }
+      setTimeout(warm, 12000);
+      setInterval(warm, 10 * 60 * 1000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) warm(); });
+    })();
