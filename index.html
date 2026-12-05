@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V14.9.0">
+  <meta name="app-version" content="V15.0.0">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V14.9.0</div>
+  <div id="appBadge">V15.0.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V14.9.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V15.0.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -592,6 +592,14 @@
       <button type="button" data-hq="sim"><i>📊</i><span>推演</span></button>
       <button type="button" data-hq="fav"><i>☆</i><span>收藏</span></button>
     </div>
+    <button type="button" class="home-sim-banner" id="homeSimBanner">
+      <span class="hsb-ic">📊</span>
+      <span class="hsb-main">
+        <b>不知道怎么选？先做一次 3 分钟推演</b>
+        <small>填收入、首付、租几年，直接给你最合适的 3 套方案</small>
+      </span>
+      <span class="hsb-go">开始 →</span>
+    </button>
     <div class="m-screen-sub" id="mListSub">正在读取房源…</div>
     <!-- V9.0：二手 / 新房两个入口。以前手机端只有二手房，新房户型只有桌面才有 -->
     <div class="m-seg" id="mListSeg" role="tablist">

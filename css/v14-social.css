@@ -1197,3 +1197,73 @@ html[data-theme="light"] .timemachine-card b { color: #4c1d95; }
   margin-bottom: 6px;
   background: var(--c-bg-soft);
 }
+
+/* ================= V15.0 推演引导加强 ================= */
+.home-sim-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0 8px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(20, 158, 142, .32);
+  background: linear-gradient(135deg, rgba(20, 158, 142, .10), rgba(79, 134, 224, .10));
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+.hsb-ic {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: linear-gradient(135deg, rgba(20, 158, 142, .22), rgba(79, 134, 224, .22));
+}
+.hsb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hsb-main b { font-size: 13.5px; color: var(--c-t1); }
+.hsb-main small { font-size: 11px; color: var(--c-t3); line-height: 1.5; }
+.hsb-go {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #149e8e, #4f86e0);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.promo-card {
+  background: linear-gradient(135deg, #149e8e 0%, #2b8cc8 55%, #4f86e0 100%) !important;
+  box-shadow: 0 12px 30px rgba(30, 140, 190, .30) !important;
+  min-height: 150px !important;
+  animation: promoGlow 3.6s ease-in-out infinite;
+}
+.promo-card::after { background: rgba(255, 255, 255, .12); }
+.promo-art { flex-basis: 88px; height: 88px; }
+.promo-art span { font-size: 34px; }
+.promo-copy b { font-size: 17px; line-height: 1.35; }
+.promo-copy em { color: #d7fff4; }
+.promo-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .18);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  margin-bottom: 2px;
+}
+@keyframes promoGlow {
+  0%, 100% { box-shadow: 0 12px 30px rgba(30, 140, 190, .28); }
+  50% { box-shadow: 0 18px 44px rgba(30, 140, 190, .46); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .promo-card { animation: none; }
+}

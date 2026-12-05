@@ -2392,10 +2392,12 @@
 
       function promoCardHtml() {
         return '<button type="button" class="promo-card" data-promo="sim">' +
-          '<div class="promo-art"><span>📈</span><i>30 年账本</i></div>' +
-          '<div class="promo-copy"><b>选房选到眼花？</b>' +
-          "<span>把收入、首付、租几年贷几年填进去，推演直接告诉你哪套更适合你，还差多少钱。</span>" +
-          "<em>去推演 →</em></div></button>";
+          '<div class="promo-art"><span>📈</span><i>3 分钟</i></div>' +
+          '<div class="promo-copy">' +
+          '<span class="promo-badge">新人第一步</span>' +
+          "<b>还在纠结？让推演直接给你答案</b>" +
+          "<span>填收入、首付、租几年，算完 30 年账，直接告诉你最适合的 3 套，还差多少钱。</span>" +
+          "<em>免费推演，3 分钟出结果 →</em></div></button>";
       }
 
       function insertPromoCards(box) {
@@ -2645,6 +2647,7 @@
           (hits.length > 60
             ? '<div class="m-note">共 ' + hits.length + " 个在售楼盘；用上面的区域 / 总价 / 面积 / 户型 / 类型把范围收窄，找起来更快。</div>"
             : "");
+        insertPromoCards(box);
       }
 
       // 兼容旧调用名（验收脚本 / 其他地方还在叫 paintMobileHuxing）
@@ -3046,6 +3049,11 @@
             setTimeout(function () { if (window.JWMe) window.JWMe.openStat("favs"); }, 350);
           }
         });
+        var hb = $("homeSimBanner");
+        if (hb) hb.onclick = function () {
+          setTab("sim");
+          setScreen("params");
+        };
         var hc = $("homeCity");
         if (hc) hc.onclick = function () {
           // 直接在首页弹城市列表，不把人先扔到地图
