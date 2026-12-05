@@ -582,6 +582,10 @@
         var list = j.items || [];
         if (mode === "poll") {
           if (!list.length) return;
+          var seen = {};
+          chatItems.forEach(function (m) { if (Number(m.id) > 0) seen[Number(m.id)] = 1; });
+          list = list.filter(function (m) { return !seen[Number(m.id)]; });
+          if (!list.length) return;
           chatItems = chatItems.concat(list);
         } else {
           chatItems = list;
@@ -686,6 +690,17 @@
   function paintChat(keepScroll) {
     var box = $("chatList");
     if (!box) return;
+    // 同一条消息可能被"乐观插入"和"轮询/发送回包"各放一次，这里按 id 去重
+    var seenIds = {}, clean = [];
+    chatItems.forEach(function (m) {
+      var id = Number(m.id);
+      if (id > 0) {
+        if (seenIds[id]) return;
+        seenIds[id] = 1;
+      }
+      clean.push(m);
+    });
+    chatItems = clean;
     var groupMode = currentChat && currentChat.kind === "group";
     if (!chatItems.length) {
       box.innerHTML = '<div class="msg-empty">还没有消息。<br><span>先说说你看的是哪个城市、预算多少。</span></div>';
@@ -791,22 +806,35 @@
     try {
       var bar = btn.querySelector(".cv-bar i");
       var setBar = function (p) { if (bar) bar.style.width = Math.max(0, Math.min(1, p)) * 100 + "%"; };
-      var old = btn.querySelector("audio");
-      if (old) {
-        if (old.paused) { old.play(); btn.classList.add("playing"); }
-        else { old.pause(); btn.classList.remove("playing"); }
+      var a = btn.querySelector("audio");
+      if (!a) {
+        a = document.createElement("audio");
+        a.preload = "auto";
+        a.setAttribute("playsinline", "");
+        btn.appendChild(a);
+      }
+      if (a.dataset.ready === "1") {
+        if (a.paused) {
+          a.play().then(function () { btn.classList.add("playing"); }).catch(function () { });
+        } else {
+          a.pause();
+          btn.classList.remove("playing");
+        }
         return;
       }
-      var a = document.createElement("audio");
-      a.src = btn.getAttribute("data-src");
+      var fail = function () {
+        btn.classList.remove("playing");
+        toast("这段语音在这台手机上放不了（旧版 WebM），可以让对方用新版重发一条");
+      };
       a.addEventListener("timeupdate", function () {
-        if (a.duration) setBar(a.currentTime / a.duration);
+        if (a.duration && isFinite(a.duration)) setBar(a.currentTime / a.duration);
       });
       a.onended = function () { btn.classList.remove("playing"); setBar(0); };
-      a.onerror = function () { toast("这段语音播不了（文件可能已删除）"); };
-      btn.appendChild(a);
+      a.onerror = fail;
+      a.src = btn.getAttribute("data-src");
+      a.dataset.ready = "1";
       btn.classList.add("playing");
-      a.play().catch(function () { toast("这段语音播放不了"); });
+      a.play().catch(fail);
     } catch (_) { }
   }
 
@@ -858,8 +886,10 @@
       method: "POST", body: JSON.stringify({ text: text, kind: "text" })
     }).then(function (j) {
       var i = chatItems.indexOf(tmp);
-      if (j && j.message) { if (i >= 0) chatItems[i] = j.message; }
-      else if (i >= 0) chatItems.splice(i, 1);
+      if (j && j.message) {
+        if (i >= 0) chatItems[i] = j.message;
+        chatLastId = Math.max(chatLastId, Number(j.message.id) || 0);
+      } else if (i >= 0) chatItems.splice(i, 1);
       paintChat(false);
       scrollChatBottom();
     }).catch(function (e) {
@@ -886,8 +916,10 @@
       body: JSON.stringify({ kind: kind, media_id: mediaId, payload: payload, text: text || "" })
     }).then(function (j) {
       var i = chatItems.indexOf(tmp);
-      if (j && j.message) { if (i >= 0) chatItems[i] = j.message; }
-      else if (i >= 0) chatItems.splice(i, 1);
+      if (j && j.message) {
+        if (i >= 0) chatItems[i] = j.message;
+        chatLastId = Math.max(chatLastId, Number(j.message.id) || 0);
+      } else if (i >= 0) chatItems.splice(i, 1);
       paintChat(false);
       scrollChatBottom();
     }).catch(function (e) {
@@ -945,7 +977,7 @@
       recordChunks = [];
       var mime = "";
       try {
-        mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) {
+        mime = ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm"].filter(function (m) {
           return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m);
         })[0] || "";
       } catch (_) { }
@@ -965,7 +997,7 @@
           toast("正在发送语音…");
           api("/api/chats/" + currentChat.id + "/media", {
             method: "POST",
-            body: JSON.stringify({ kind: "voice", data: String(fr.result), mime: blob.type, duration_ms: dur })
+            body: JSON.stringify({ kind: "voice", data: String(fr.result), mime: String(blob.type || "audio/webm").split(";")[0], duration_ms: dur })
           }).then(function (j) {
             if (j && j.media) {
               sendKind("voice", j.media.id, { duration_ms: dur }, "[语音]");

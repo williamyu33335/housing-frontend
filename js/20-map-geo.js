@@ -406,6 +406,11 @@
 
     function renderListingMarkers() {
       if (!map) return;
+      // 省/全国视图不画房源点：几百个光点糊在地图上，既看不出东西也关不掉
+      if (map.getZoom() < 9) {
+        if (listingsLayer && map.hasLayer(listingsLayer)) map.removeLayer(listingsLayer);
+        return;
+      }
       if (!listingsLayer) { listingsLayer = L.layerGroup(); }
       listingsLayer.clearLayers();
       if (!listingsData.length) return;
@@ -465,6 +470,19 @@
         listingsLayer.addLayer(m);
       });
     }
+
+    // V14.4：房源点跟着缩放走——省/全国视图不画，进到市界才画
+    window.__syncListingsZoom = function () {
+      if (!map) return;
+      try { renderListingMarkers(); } catch (_) { }
+      if (listingsLayer) {
+        if (map.getZoom() >= 9) {
+          if (!map.hasLayer(listingsLayer)) listingsLayer.addTo(map);
+        } else if (map.hasLayer(listingsLayer)) {
+          map.removeLayer(listingsLayer);
+        }
+      }
+    };
 
     // V9.4：参数面板里的"显示房源"开关已删，进城市后自动把二手房源画到地图上
     function autoShowListings() {

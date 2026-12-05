@@ -361,6 +361,10 @@
         setTimeout(syncCountyLayer, 120);
         setTimeout(renderProjects, 150);     // 楼盘只在 z≥9 显示
 
+        // V14.4：房源点 / 周边分类条都跟着缩放，省级以上收起
+        if (typeof window.__syncListingsZoom === "function") window.__syncListingsZoom();
+        if (typeof window.__syncPoiZoom === "function") window.__syncPoiZoom();
+
         // 圆点 ↔ 带名字的图钉：跨过阈值时重画一次
         const wantDot = window.innerWidth <= 760 && z < 11;
         if (wantDot !== pinDotState) {

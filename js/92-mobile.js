@@ -1155,6 +1155,23 @@
           '<div class="lp-note">' + srcNote + "点一下地图上的圆点看名字和距离。</div>";
       }
 
+      // 缩放阈值：缩到市级以上（z<13）时不画周边点、收起分类条，
+      // 否则"全国的图钉都堆在屏幕上"且关不掉。
+      function syncPoiZoom() {
+        if (!map) return;
+        if (!document.body.classList.contains("poi-focus")) return;
+        const z = map.getZoom();
+        if (z < 13) {
+          if (poiLayer && map.hasLayer(poiLayer)) map.removeLayer(poiLayer);
+          const pf = document.getElementById("poiFilter");
+          if (pf) pf.remove();
+        } else if (poiItemsAll.length) {
+          drawPoi(poiItemsAll, poiFocusListing || {});
+          renderPoiFilterBar();
+        }
+      }
+      window.__syncPoiZoom = syncPoiZoom;
+
       function renderPoiFilterBar() {
         // 分类芯片是"地图周边"视图的一部分：不在那个视图时，一个都不许出现。
         // （以前详情页里也会画出来，结果它浮在详情页/匹配面板上面，把价格压住了）
@@ -1177,10 +1194,12 @@
           return '<button type="button" class="poi-chip-btn' + (on ? " on" : "") + '" data-poi-kind="' + key + '">' +
             '<i style="background:' + c.color + '"></i>' + (c.icon || "") + " " + c.label + " " + c.n + "</button>";
         }).join("");
-        bar.innerHTML = '<button type="button" class="poi-chip-btn all on" data-poi-kind="__all">全部</button>' + chips;
+        bar.innerHTML = '<button type="button" class="poi-chip-btn poi-exit" data-poi-kind="__exit">✕ 退出周边</button>' +
+          '<button type="button" class="poi-chip-btn all on" data-poi-kind="__all">全部</button>' + chips;
         bar.querySelectorAll("[data-poi-kind]").forEach((b) => {
           b.onclick = function () {
             const key = b.getAttribute("data-poi-kind");
+            if (key === "__exit") { clearPoiAll(); return; }
             if (key === "__all") {
               const anyOff = Object.keys(counts).some((k) => poiKindEnabled[k] === false);
               Object.keys(counts).forEach((k) => { poiKindEnabled[k] = anyOff ? true : false; });
@@ -1323,6 +1342,10 @@
           renderPoiFilterBar();
         }
         showPoiBackBar();
+        if (map && !window.__poiZoomBound) {
+          window.__poiZoomBound = true;
+          map.on("zoomend", syncPoiZoom);
+        }
         const lat = Number(x.lat), lng = Number(x.lng);
         if (isFinite(lat) && isFinite(lng) && lat && lng) {
           // 面板刚从隐藏变可见，地图尺寸还是旧的：先量一次再飞，否则只见一条窄带
@@ -2289,8 +2312,12 @@
           x.floor ? esc(x.floor) : "",
           x.orientation ? esc(x.orientation) : ""
         ].filter(Boolean).join(" · ");
-        return '<div class="m-lcard' + (cover ? " has-cover" : "") + '" data-li="' + i + '">' +
-          (cover ? '<div class="m-lcover"><img loading="lazy" src="' + cover + '" alt="实拍照片"></div>' : "") +
+        return '<div class="m-lcard has-cover" data-li="' + i + '">' +
+          '<div class="m-lcover' + (cover ? "" : " ph") + '">' +
+          (cover
+            ? '<img loading="lazy" src="' + cover + '" alt="实拍照片">'
+            : '<div class="m-lcover-ph"><span>🏠</span><i>实拍图待上传</i></div>') +
+          "</div>" +
           '<div class="m-lcard-main">' +
           '<div class="m-lcard-top"><b>' + esc(x.community || "未命名小区") + "</b>" +
           '<span class="m-price">' + wan(priceWan) + " 万</span></div>" +
