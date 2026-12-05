@@ -55,6 +55,62 @@
     var btn = $("mCityBtn");
     if (btn) btn.addEventListener("click", openCitySheet);
 
+    var locBtn = $("mLocateBtn");
+    if (locBtn) locBtn.addEventListener("click", function () {
+      var ha = window.HousingApp || {};
+      if (!navigator.geolocation) { ha.toast && ha.toast("这台设备不支持定位"); return; }
+      locBtn.disabled = true;
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        locBtn.disabled = false;
+        var lat = pos.coords.latitude, lng = pos.coords.longitude;
+        var best = null, bd = 1e9;
+        (ha.cityDb || []).forEach(function (c) {
+          if (!c.lat || !c.lng) return;
+          var dy = c.lat - lat;
+          var dx = (c.lng - lng) * Math.cos(lat * Math.PI / 180);
+          var d = dx * dx + dy * dy;
+          if (d < bd) { bd = d; best = c; }
+        });
+        if (best) {
+          ha.applyCity(best);
+          deps.setTab("map");
+          if (ha.resizeViz) ha.resizeViz();
+          ha.toast && ha.toast("已定位到最近的城市：" + best.name);
+        } else {
+          ha.toast && ha.toast("没找到离你最近的城市");
+        }
+      }, function (err) {
+        locBtn.disabled = false;
+        var ha2 = window.HousingApp || {};
+        ha2.toast && ha2.toast(err && err.code === 1 ? "没有定位权限，去系统设置里打开" : "定位失败，稍后再试");
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    });
+
+    var vecBtn = $("mVecBtn");
+    if (vecBtn) {
+      var setVec = function (on) {
+        vecBtn.classList.toggle("on", on);
+        document.body.classList.toggle("vec-off", !on);
+      };
+      setVec(true);
+      vecBtn.addEventListener("click", function () {
+        setVec(document.body.classList.contains("vec-off"));
+      });
+      // 地图可能还没建好（76 在地图初始化之前绑定），轮询等它出现
+      (function hookVec(times) {
+        var m0 = (window.HousingApp || {}).map;
+        if (!m0) {
+          if (times > 0) setTimeout(function () { hookVec(times - 1); }, 300);
+          return;
+        }
+        var syncFar = function () {
+          document.body.classList.toggle("vec-far", m0.getZoom() < 8);
+        };
+        m0.on("zoomend", syncFar);
+        syncFar();
+      })(30);
+    }
+
     var zoom = $("mZoomBtns");
     if (zoom) {
       zoom.addEventListener("click", function (e) {

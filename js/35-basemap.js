@@ -28,7 +28,6 @@
       // V9.1：首启引导等启动页退场后再弹
       try { document.dispatchEvent(new CustomEvent("jw:enter")); } catch (_) { }
       if (map) map.setView([34.5, 108.9], 4);
-      showToast("已进入全国全景视角，点击城市轮廓或左右边缘配置参数");
     }
 
     function revealPanels() {
@@ -370,7 +369,7 @@
         }
       });
 
-      buildProjectControl();
+      // V14.3：楼盘图层删除（用处不大，还挡视线）
 
       // 首屏 setView 早于 zoomend 监听、拿不到事件，这里兜底补几次
       [600, 2000, 4000].forEach(ms => setTimeout(syncCountyLayer, ms));

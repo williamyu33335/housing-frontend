@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V14.2.0">
+  <meta name="app-version" content="V14.3.1">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V14.2.0</div>
+  <div id="appBadge">V14.3.1</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V14.2.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V14.3.1</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -570,14 +570,25 @@
        📱 V8.0 App 骨架：底部四个 Tab + 房源 / 我的 两个屏
        桌面端这些节点全部 display:none，只在 ≤760px 出现。
        ============================================================ -->
-  <section class="m-screen" id="mScreenList" aria-label="房源">
-    <div class="m-screen-head" id="mListTitle">在售房源</div>
-    <div class="m-screen-sub" id="mListSub">正在读取房源…</div>
+  <section class="m-screen" id="mScreenList" aria-label="首页">
+    <div class="home-head">
+      <button type="button" id="homeCity" class="home-city">南宁 ▾</button>
+      <span class="home-slogan">把 30 年的账算给你看</span>
+    </div>
+    <div class="m-screen-head" id="mListTitle" style="display:none;">首页</div>
     <!-- V9.8 搜索：贝壳第一屏就是搜索框，我们也给一个（楼盘名 / 区域 / 板块 / 开发商） -->
     <div class="m-searchbar">
       <span>🔍</span>
-      <input id="mListSearch" type="search" placeholder="搜楼盘名、区域或板块" autocomplete="off">
+      <input id="mListSearch" type="search" placeholder="搜小区、楼盘、区域、板块" autocomplete="off">
     </div>
+    <div class="home-quick" id="homeQuick">
+      <button type="button" data-hq="used"><i>🏠</i><span>二手房</span></button>
+      <button type="button" data-hq="new"><i>🏗</i><span>新房</span></button>
+      <button type="button" data-hq="search"><i>🔎</i><span>找小区</span></button>
+      <button type="button" data-hq="sim"><i>📊</i><span>推演</span></button>
+      <button type="button" data-hq="fav"><i>☆</i><span>收藏</span></button>
+    </div>
+    <div class="m-screen-sub" id="mListSub">正在读取房源…</div>
     <!-- V9.0：二手 / 新房两个入口。以前手机端只有二手房，新房户型只有桌面才有 -->
     <div class="m-seg" id="mListSeg" role="tablist">
       <button type="button" class="on" data-seg="used" role="tab">🏠 二手房 <em id="mSegUsedCount">—</em></button>
@@ -615,6 +626,8 @@
   <!-- 地图 Tab 的手动控件：手指点得准，比 pinch 可靠 -->
   <div id="mMapChrome">
     <button id="mCityBtn" type="button"><span>🏙️</span> 换城市</button>
+    <button id="mLocateBtn" type="button"><span>📍</span> 定位</button>
+    <button id="mVecBtn" type="button" class="on"><span>🧭</span> 矢量</button>
     <div id="mZoomBtns">
       <button type="button" data-mapact="zoom-in" aria-label="放大">＋</button>
       <button type="button" data-mapact="zoom-out" aria-label="缩小">－</button>
@@ -640,8 +653,8 @@
   </div>
 
   <nav id="mTabBar" aria-label="主导航">
-    <button class="m-tab on" data-tab="map"><span class="ic">🗺️</span><span>地图</span></button>
-    <button class="m-tab" data-tab="list"><span class="ic">🏠</span><span>房源</span></button>
+    <button class="m-tab on" data-tab="list"><span class="ic">🏠</span><span>首页</span></button>
+    <button class="m-tab" data-tab="map"><span class="ic">🗺️</span><span>地图</span></button>
     <button class="m-tab m-tab-center arc-open" id="mCenterBtn" type="button" aria-label="主要功能">
       <span class="m-center-circle" id="mCenterIcon">－</span><span class="m-center-label">功能</span>
     </button>

@@ -9,7 +9,7 @@
       const $ = (id) => document.getElementById(id);
       const isMobile = () => MQ.matches;
 
-      let tab = "map";
+      let tab = "list";
       let screen = "params";
       let compact = true;
       let summaryBox = null;
@@ -1782,7 +1782,8 @@
             ? '<div class="lp-note">这是新房在售户型：参考总价是页面标价，不是成交价；面积是建面，套内按 22% 公摊估算。</div>'
             : (unitCells.length ? "" :
               '<div class="lp-note">这套房只有楼盘级信息（小区、总价、面积），没有「哪层哪套」：楼层、朝向、建成年代还不清楚。</div>')) +
-          '<div class="lp-note">位置精度：' + (exact ? "精确到小区" : "只到区（区位中心近似，不是楼栋）") + "。价格是挂牌价，不是成交价。</div>";
+          '<div class="lp-note">位置精度：' + (exact ? "精确到小区" : "只到区（区位中心近似，不是楼栋）") + "。价格是挂牌价，不是成交价。</div>" +
+          '<div class="lp-end-gap" aria-hidden="true"></div>';
 
         const fav = isFav(x);
         const foot = document.getElementById("lpFoot");
@@ -2302,6 +2303,25 @@
           "</div></div>";
       }
 
+      function promoCardHtml() {
+        return '<button type="button" class="promo-card" data-promo="sim">' +
+          '<div class="promo-art"><span>📈</span><i>30 年账本</i></div>' +
+          '<div class="promo-copy"><b>选房选到眼花？</b>' +
+          "<span>把收入、首付、租几年贷几年填进去，推演直接告诉你哪套更适合你，还差多少钱。</span>" +
+          "<em>去推演 →</em></div></button>";
+      }
+
+      function insertPromoCards(box) {
+        box.querySelectorAll(".promo-card").forEach(function (n) { n.remove(); });
+        var cards = [].slice.call(box.querySelectorAll(".m-lcard"));
+        cards.forEach(function (c, i) {
+          if ((i + 1) % 5 === 0) c.insertAdjacentHTML("afterend", promoCardHtml());
+        });
+        box.querySelectorAll("[data-promo]").forEach(function (b) {
+          b.onclick = function () { setTab("sim"); setScreen("params"); };
+        });
+      }
+
       function paintListPage(res, append) {
         const box = $("mListBody");
         if (!box) return;
@@ -2331,6 +2351,7 @@
           ? '<div class="m-more-row"><button type="button" class="m-more" id="mMoreBtn">加载更多（还有 ' +
             (total - showing) + " 套）</button></div>"
           : '<div class="m-more-row m-more-end">已经到底了 · 共 ' + total + " 套</div>");
+        insertPromoCards(box);
         const more = document.getElementById("mMoreBtn");
         if (more) more.onclick = loadMoreListings;
         // 手机端不用点：滚到底自动加载（IntersectionObserver 不可用就保留按钮）
@@ -2363,6 +2384,8 @@
         const box = $("mListBody");
         const title = $("mListTitle");
         if (title) title.textContent = (city ? city.name : "南宁") + "在售房源";
+        const hc = $("homeCity");
+        if (hc) hc.textContent = (city ? city.name : "南宁") + " ▾";
         if ($("mListSub")) $("mListSub").textContent = "正在读取房源…";
         if (box) {
           box.dataset.loaded = "";
@@ -2892,13 +2915,42 @@
         setTimeout(() => openSharedListing(id, tries - 1), 400);
       }
 
+      function bindHome() {
+        var hq = $("homeQuick");
+        if (hq) hq.addEventListener("click", function (e) {
+          var b = e.target.closest("[data-hq]");
+          if (!b) return;
+          var k = b.getAttribute("data-hq");
+          if (k === "used" || k === "new") {
+            setTab("list");
+            setListSeg(k);
+            var sc = $("mScreenList");
+            if (sc) sc.scrollTop = 0;
+          } else if (k === "search") {
+            setTab("list");
+            var i = $("mListSearch");
+            if (i) i.focus();
+          } else if (k === "sim") {
+            setTab("sim");
+            setScreen("params");
+          } else if (k === "fav") {
+            setTab("me");
+            setTimeout(function () { if (window.JWMe) window.JWMe.openStat("favs"); }, 350);
+          }
+        });
+        var hc = $("homeCity");
+        if (hc) hc.onclick = function () {
+          setTab("map");
+          try { window.JWMapChrome.openCitySheet(); } catch (_) { }
+        };
+      }
+
       function init() {
         bind();
         bindMapChrome();
         if (!isMobile()) return;
-        body.dataset.mtab = "map";
-        body.dataset.mscreen = "params";
-        paintTabs();
+        bindHome();
+        setTab("list", { silent: true });
         const q = new URLSearchParams(location.search);
         const qt = q.get("tab");
         if (qt && ["map", "sim", "list", "me"].indexOf(qt) >= 0) setTab(qt, { silent: true });
