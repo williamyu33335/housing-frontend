@@ -1089,3 +1089,66 @@ body.poi-focus #mCityBtn,
 body.poi-focus #mLocateBtn,
 body.poi-focus #mVecBtn { display: none !important; }
 .poi-filter { padding-right: 12px !important; }
+
+/* ================= V14.5 主题适配 ================= */
+.m-lcover img { position: absolute; inset: 0; }
+
+/* 匹配推荐面板：深色玻璃改成跟随主题 */
+#matchPanel {
+  background: linear-gradient(180deg,
+    rgba(var(--rgb-panel), .97),
+    rgba(var(--rgb-sheet), .98)) !important;
+  border-bottom: 1px solid rgba(var(--rgb-warn), .32) !important;
+}
+#matchPanel .pref-chip { color: var(--c-t3) !important; }
+#matchPanel .pref-chip.on { color: var(--c-warn) !important; }
+#matchPanel .mp-card .mp-poi { color: var(--c-ok, #22c55e) !important; }
+html[data-theme="light"] #matchPanel {
+  box-shadow: 0 18px 44px rgba(15, 23, 42, .18) !important;
+}
+
+/* 报告里的卡片：浅色主题下用深一点的同色系文字，不再"白绿/透明紫" */
+html[data-theme="light"] .risk-card.steady {
+  background: rgba(16, 185, 129, .08);
+  border-color: rgba(16, 185, 129, .30);
+  color: #065f46;
+}
+html[data-theme="light"] .risk-card.steady b { color: #064e3b; }
+html[data-theme="light"] .risk-card.aggressive { color: #991b1b; }
+html[data-theme="light"] .risk-card.aggressive b { color: #7f1d1d; }
+html[data-theme="light"] .timemachine-card {
+  background: rgba(139, 92, 246, .07);
+  border-color: rgba(139, 92, 246, .25);
+  color: #5b21b6;
+}
+html[data-theme="light"] .timemachine-card b { color: #4c1d95; }
+
+/* 推演选项卡：实心原色（用户要"看得见"的实心，不做空心） */
+.mode-btn.active {
+  background: var(--accent-color) !important;
+  color: #fff !important;
+  border: 0 !important;
+}
+.risk-btn.active {
+  background: #059669 !important;
+  border-color: #059669 !important;
+  color: #fff !important;
+}
+.risk-btn[data-risk="aggressive"].active {
+  background: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #fff !important;
+}
+
+/* 图表页签：未选中也有底色和可读文字 */
+.chart-tab {
+  background: rgba(var(--rgb-line), .12);
+  color: var(--c-t2);
+  border: 1px solid rgba(var(--rgb-line), .18);
+  border-radius: 8px;
+}
+.chart-tab.active {
+  background: var(--tab-accent, var(--c-accent));
+  color: #fff;
+  border-color: transparent;
+}

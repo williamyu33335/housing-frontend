@@ -696,10 +696,20 @@
           Math.min(100, Math.max(0, ((topItem.net_worth_end_wan || 0) / maxAsset) * 100)),
           topItem.adapt_score, topItem.comfort_score, topItem.surplus_happiness, topItem.time_efficiency
         ];
+        const cs = getComputedStyle(document.documentElement);
+        const cT1 = (cs.getPropertyValue('--c-t1') || '#0f172a').trim();
+        const cT2 = (cs.getPropertyValue('--c-t2') || '#334155').trim();
         const opt = {
           animation: false,
-          title: { text: `榜首方案能力雷达图`, left: 'center', textStyle: { fontSize: 13, color: '#f8fafc' } },
-          radar: { indicator: [{ name: '资产积累', max: 100 }, { name: '抗风险', max: 100 }, { name: '居住舒适', max: 100 }, { name: '结余幸福', max: 100 }, { name: '时间效率', max: 100 }], radius: '62%', splitArea: { areaStyle: { color: ['rgba(30,41,59,0.5)', 'rgba(15,23,42,0.5)'] } }, axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } },
+          title: { text: `榜首方案能力雷达图`, left: 'center', textStyle: { fontSize: 13, color: cT1 } },
+          radar: {
+            indicator: [{ name: '资产积累', max: 100 }, { name: '抗风险', max: 100 }, { name: '居住舒适', max: 100 }, { name: '结余幸福', max: 100 }, { name: '时间效率', max: 100 }],
+            radius: '62%',
+            axisName: { color: cT2 },
+            splitArea: { areaStyle: { color: ['rgba(148,163,184,0.08)', 'rgba(148,163,184,0.02)'] } },
+            axisLine: { lineStyle: { color: 'rgba(148,163,184,0.35)' } },
+            splitLine: { lineStyle: { color: 'rgba(148,163,184,0.25)' } }
+          },
           series: [{ type: 'radar', data: [{ value: dataArr, name: '方案能力', areaStyle: { color: 'rgba(37, 99, 235, 0.35)' }, lineStyle: { color: '#3b82f6', width: 2 }, itemStyle: { color: '#3b82f6' } }] }]
         };
         chart.setOption(opt, true);

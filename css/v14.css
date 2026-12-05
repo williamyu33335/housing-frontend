@@ -356,11 +356,7 @@ html[data-theme="light"] .mode-btn.active {
 
 /* 选项卡选中态：V13 是"实色大色块"，浅色下太重。
    改成白底 + 2px 彩色描边——颜色还在，但不再压过内容。 */
-html[data-theme="light"] .mode-btn.active,
-html[data-theme="light"] .risk-btn.active,
-html[data-theme="light"] .view-bar .tab.active,
-html[data-theme="light"] .chart-tab.active,
-html[data-theme="light"] .type-btn.active {
+html[data-theme="light"] .view-bar .tab.active {
   background: #fff !important;
   color: var(--c-t1) !important;
   border: 1.5px solid var(--tab-accent) !important;

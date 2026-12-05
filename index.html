@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V14.4.0">
+  <meta name="app-version" content="V14.5.0">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V14.4.0</div>
+  <div id="appBadge">V14.5.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V14.4.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V14.5.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -101,7 +101,7 @@
       </label>
     </div>
 
-    <details class="config-group">
+    <details class="config-group" open>
       <summary>🚗 进阶生活：汽车与职业</summary>
       <div class="config-body">
         <div class="form-item">
@@ -175,7 +175,7 @@
       </div>
     </details>
 
-    <details class="config-group">
+    <details class="config-group" open>
       <summary>🏙️ 城市能级与生活半径</summary>
       <div class="config-body">
         <div class="form-item">
@@ -313,7 +313,7 @@
       </div>
     </details>
 
-    <details class="config-group">
+    <details class="config-group" open>
       <summary>💳 金融与租赁假设</summary>
       <div class="config-body">
         <div class="form-item" id="rentBaseGroup">
@@ -358,7 +358,7 @@
     </details>
 
     <!-- 🧭 V7.5 锚点方案：先算你自己的打算，再谈推荐 -->
-    <details id="anchorGroup" class="config-group">
+    <details id="anchorGroup" class="config-group" open>
       <summary>🧭 说说你自己的打算（可选）</summary>
       <div class="config-body">
       <div class="form-hint" style="margin:8px 0 10px;">
@@ -542,6 +542,10 @@
   </div>
 
     <script src="js/00-base.js"></script>
+  <!-- V15：图片走 CDN 时，把下面这行取消注释并改成你的域名；
+       本地开发不写，自动用 esf_images/ 相对路径。 -->
+  <script>window.JW_ASSET_BASE = "https://jingwei-assets-1516735393.cos.ap-guangzhou.myqcloud.com";</script>
+  <script src="js/05-assets.js"></script>
   <script src="js/10-cities.js"></script>
   <script src="js/15-coords.js"></script>
   <script src="js/20-map-geo.js"></script>

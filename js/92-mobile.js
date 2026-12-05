@@ -2303,7 +2303,9 @@
       function listingCardHtml(x, i) {
         const priceWan = (x.total_price || 0) / 10000;
         const pps = x.price_sqm ? Math.round(x.price_sqm) : null;
-        const cover = x.photo_count && x.cover_photo_id ? window.JWL.photoUrl(x.cover_photo_id) : "";
+        const cover = (x.photo_count && x.cover_photo_id)
+          ? window.JWL.photoUrl(x.cover_photo_id)
+          : (x.esf_id ? ((window.JWAssets && window.JWAssets.esf(x.esf_id)) || ("esf_images/" + x.esf_id + ".jpg")) : "");
         const tags = (x.tags || []).slice(0, 3).map((t) => "<i>" + esc(t) + "</i>").join("");
         const facts = [
           x.area_sqm ? wan(x.area_sqm, 1) + " ㎡" : "",
@@ -2313,10 +2315,9 @@
           x.orientation ? esc(x.orientation) : ""
         ].filter(Boolean).join(" · ");
         return '<div class="m-lcard has-cover" data-li="' + i + '">' +
-          '<div class="m-lcover' + (cover ? "" : " ph") + '">' +
-          (cover
-            ? '<img loading="lazy" src="' + cover + '" alt="实拍照片">'
-            : '<div class="m-lcover-ph"><span>🏠</span><i>实拍图待上传</i></div>') +
+          '<div class="m-lcover">' +
+          '<div class="m-lcover-ph"><span>🏠</span><i>实拍图待上传</i></div>' +
+          (cover ? '<img loading="lazy" src="' + cover + '" alt="实拍照片" onerror="this.remove()">' : "") +
           "</div>" +
           '<div class="m-lcard-main">' +
           '<div class="m-lcard-top"><b>' + esc(x.community || "未命名小区") + "</b>" +
@@ -2342,7 +2343,7 @@
         box.querySelectorAll(".promo-card").forEach(function (n) { n.remove(); });
         var cards = [].slice.call(box.querySelectorAll(".m-lcard"));
         cards.forEach(function (c, i) {
-          if ((i + 1) % 5 === 0) c.insertAdjacentHTML("afterend", promoCardHtml());
+          if ((i + 1) % 4 === 0) c.insertAdjacentHTML("afterend", promoCardHtml());
         });
         box.querySelectorAll("[data-promo]").forEach(function (b) {
           b.onclick = function () { setTab("sim"); setScreen("params"); };
@@ -2561,6 +2562,8 @@
             const rooms = projectRooms(p);
             const roomTxt = rooms.length ? (rooms.length > 1 ? rooms[0] + "~" + rooms[rooms.length - 1] + " 室" : rooms[0] + " 室") : "";
             return '<div class="m-lcard m-proj" data-proj="' + i + '">' +
+              '<div class="m-lcover"><div class="m-lcover-ph"><span>🏗</span><i>楼盘图待上传</i></div></div>' +
+              '<div class="m-lcard-main">' +
               '<div class="m-lcard-top"><b>' + esc(p.name) + "</b>" +
               '<span class="m-price">' + totalLabel(p) + "</span></div>" +
               '<div class="m-lcard-sub">' + (Number(p.price) > 0 ? Math.round(p.price).toLocaleString() + " 元/㎡" : "暂无均价") +
@@ -2570,7 +2573,7 @@
               (p.block ? " · " + esc(p.block) : "") +
               (p.property_type === "别墅" ? " · 别墅" : "") + "</span>" +
               "<span>" + ((p.huxing || []).length ? (p.huxing || []).length + " 个户型" : (p.open_date || "在售")) + "</span></div>" +
-              "</div>";
+              "</div></div>";
           }).join("") +
           (hits.length > 60
             ? '<div class="m-note">共 ' + hits.length + " 个在售楼盘；用上面的区域 / 总价 / 面积 / 户型 / 类型把范围收窄，找起来更快。</div>"
