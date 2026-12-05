@@ -255,6 +255,10 @@
       });
     };
     input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+    input.onkeydown = function (e) {
+      if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
+    };
+    input.addEventListener("search", function () { clearTimeout(timer); run(); });
     run();
   }
 
@@ -409,6 +413,10 @@
         });
       };
       input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+      input.onkeydown = function (e) {
+        if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
+      };
+      input.addEventListener("search", function () { clearTimeout(timer); run(); });
       run();
       setTimeout(function () { input.focus(); }, 200);
     });

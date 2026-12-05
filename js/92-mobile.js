@@ -2279,13 +2279,27 @@
         const inp = $("mListSearch");
         if (!inp) return;
         let t = null;
+        const apply = function () {
+          lf.q = (inp.value || "").trim();
+          refreshList();
+          paintNewhome();
+        };
         inp.addEventListener("input", function () {
           clearTimeout(t);
-          t = setTimeout(function () {
-            lf.q = (inp.value || "").trim();
-            refreshList();
-            paintNewhome();
-          }, 220);
+          t = setTimeout(apply, 220);
+        });
+        // 回车 = 立即搜；输入法确认/原生搜索事件也走这里
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            clearTimeout(t);
+            apply();
+            inp.blur();
+          }
+        });
+        inp.addEventListener("search", function () {
+          clearTimeout(t);
+          apply();
         });
       })();
 
@@ -2317,7 +2331,7 @@
         return '<div class="m-lcard has-cover" data-li="' + i + '">' +
           '<div class="m-lcover">' +
           '<div class="m-lcover-ph"><span>🏠</span><i>实拍图待上传</i></div>' +
-          (cover ? '<img loading="lazy" src="' + cover + '" alt="实拍照片" onerror="this.remove()">' : "") +
+          (cover ? '<img loading="lazy" src="' + cover + '" alt="实拍照片" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src+(this.src.indexOf(\'?\')>=0?\'&\':\'?\')+\'r=\'+Date.now();}else{this.remove();}">' : "") +
           "</div>" +
           '<div class="m-lcard-main">' +
           '<div class="m-lcard-top"><b>' + esc(x.community || "未命名小区") + "</b>" +
@@ -2546,7 +2560,7 @@
           });
         }
         const newCnt = $("mSegNewCount");
-        if (newCnt) newCnt.textContent = hits.length + " 个";
+        if (newCnt) newCnt.textContent = hits.length + " 个楼盘";
         // 两个页签共用一行副标题：只有当前在看「新房」时才由这里改，否则会把二手房那行覆盖掉
         if (listSeg === "new") $("mListSub").textContent = "共 " + hits.length + " 个在售楼盘 · 参考价（不是成交价）";
         mProjectRows = hits;
@@ -2561,14 +2575,22 @@
             const t = projectTotal(p);
             const rooms = projectRooms(p);
             const roomTxt = rooms.length ? (rooms.length > 1 ? rooms[0] + "~" + rooms[rooms.length - 1] + " 室" : rooms[0] + " 室") : "";
+            const cov = (p.has_cover && p.loupan_id &&
+              window.JWAssets && window.JWAssets.project)
+              ? window.JWAssets.project(p.loupan_id) : "";
+            const ustat = Object.keys(p.unit_status || {})
+              .filter((k) => k && k !== "在售");
             return '<div class="m-lcard m-proj" data-proj="' + i + '">' +
-              '<div class="m-lcover"><div class="m-lcover-ph"><span>🏗</span><i>楼盘图待上传</i></div></div>' +
+              '<div class="m-lcover"><div class="m-lcover-ph"><span>🏗</span><i>楼盘图待上传</i></div>' +
+              (cov ? '<img loading="lazy" src="' + cov + '" alt="楼盘图" onerror="this.remove()">' : "") +
+              "</div>" +
               '<div class="m-lcard-main">' +
               '<div class="m-lcard-top"><b>' + esc(p.name) + "</b>" +
               '<span class="m-price">' + totalLabel(p) + "</span></div>" +
               '<div class="m-lcard-sub">' + (Number(p.price) > 0 ? Math.round(p.price).toLocaleString() + " 元/㎡" : "暂无均价") +
               (areaLabel(p) ? " · 建面 " + areaLabel(p) : "") +
-              (roomTxt ? " · " + roomTxt : "") + "</div>" +
+              (roomTxt ? " · " + roomTxt : "") +
+              (ustat.length ? " · 含" + ustat.join("/") + "户型" : "") + "</div>" +
               '<div class="m-lcard-foot"><span>📍 ' + esc(p.district || "") +
               (p.block ? " · " + esc(p.block) : "") +
               (p.property_type === "别墅" ? " · 别墅" : "") + "</span>" +
@@ -2945,6 +2967,17 @@
         setTimeout(() => openSharedListing(id, tries - 1), 400);
       }
 
+      // 地图换城市后：首页列表跟着刷新（否则会停在上一座城市的房源）
+      window.__onCityChanged = function () {
+        try {
+          if (document.body.dataset.mtab === "list") ensureListings();
+          else {
+            ensureMatch();
+            paintNewhome();
+          }
+        } catch (_) { }
+      };
+
       function bindHome() {
         var hq = $("homeQuick");
         if (hq) hq.addEventListener("click", function (e) {
@@ -2970,8 +3003,8 @@
         });
         var hc = $("homeCity");
         if (hc) hc.onclick = function () {
-          setTab("map");
-          try { window.JWMapChrome.openCitySheet(); } catch (_) { }
+          // 直接在首页弹城市列表，不把人先扔到地图
+          try { window.JWMapChrome.openCitySheet(); } catch (_) { setTab("map"); }
         };
       }
 

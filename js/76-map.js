@@ -172,7 +172,8 @@
         if (!city) return;
         ha.applyCity(city);
         closeCitySheet();
-        deps.setTab("map");
+        // 从首页选城市就留在首页；从地图选就留在地图
+        deps.setTab(document.body.dataset.mtab || "list");
         if (ha.resizeViz) ha.resizeViz();
       });
     }

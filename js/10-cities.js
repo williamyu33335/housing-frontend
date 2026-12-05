@@ -30,6 +30,7 @@
       { code: "350100", name: "福州", tier: 2, price: 22000, rent: 34, salary: 9000, lat: 26.07, lng: 119.30 },
       { code: "530100", name: "昆明", tier: 3, price: 11500, rent: 26, salary: 7500, lat: 25.04, lng: 102.71 },
       { code: "450100", name: "南宁", tier: 3, price: 10500, rent: 27, salary: 7200, lat: 22.82, lng: 108.37 },
+      { code: "450300", name: "桂林", tier: 3, price: 9000, rent: 22, salary: 6500, lat: 25.27, lng: 110.29 },
       { code: "520100", name: "贵阳", tier: 3, price: 9500, rent: 24, salary: 7000, lat: 26.65, lng: 106.63 },
       { code: "360100", name: "南昌", tier: 3, price: 12000, rent: 25, salary: 7500, lat: 28.68, lng: 115.86 },
       { code: "370100", name: "济南", tier: 3, price: 15000, rent: 28, salary: 8500, lat: 36.65, lng: 117.12 },

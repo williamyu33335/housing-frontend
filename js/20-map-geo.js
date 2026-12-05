@@ -202,20 +202,29 @@
     let projectsLayer = null;
     let projectsData = null;
 
-    async function loadProjects() {
-      try {
-        const res = await fetch("projects_nanning.json", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        projectsData = await res.json();
-        document.documentElement.dataset.projects = String((projectsData.items || []).length);
-        renderProjects();
-        // 数据是异步到的，到了要重画一次空间卡（否则楼盘 chip 永远不出现）
-        try { refreshSpatialChips(); } catch (_) { }
-        // V9.0：手机端「房源」屏的新房户型也依赖这份数据，晚到要补画
-        try { window.HousingApp && window.HousingApp.repaintMobileHuxing && window.HousingApp.repaintMobileHuxing(); } catch (_) { }
-      } catch (_) {
-        document.documentElement.dataset.projects = "missing";
+    async function loadProjects(cityCode) {
+      const code = String(cityCode || (currentCity && currentCity.code) || "450100");
+      const urls = ["projects_" + code + ".json"];
+      if (code === "450100") urls.push("projects_nanning.json");
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (!data || !(data.items || []).length) continue;
+          projectsData = data;
+          document.documentElement.dataset.projects = String(data.items.length);
+          renderProjects();
+          try { refreshSpatialChips(); } catch (_) { }
+          try {
+            window.HousingApp && window.HousingApp.repaintMobileHuxing &&
+              window.HousingApp.repaintMobileHuxing();
+          } catch (_) { }
+          return;
+        } catch (_) { /* 换下一个候选 */ }
       }
+      projectsData = null;
+      document.documentElement.dataset.projects = "missing";
     }
 
     // 🏗️ 图层开关与价格档筛选（默认关：117 个点一起画太杂）
@@ -523,6 +532,7 @@
     function applyCity(city, opts) {
       const fly = !opts || opts.fly !== false;
       currentCity = city;
+      try { loadProjects(city.code); } catch (_) { }
       regionList = formCityZones(city);
       // 数据来源可见：真实行政区 / 三环估算 / 南宁真实八区
       try {
@@ -538,6 +548,7 @@
       currentZone = regionList[0] || null;
       renderRegionMarkers();
       setTimeout(renderProjects, 60);
+      try { window.__onCityChanged && window.__onCityChanged(city); } catch (_) { }
       syncZoneToForm(true);
       // 📍 从「换城市」直接飞过来时，省界→市界这层从没画过，
       //    结果地图上只有虚线县界、看不出这个市的轮廓。这里补一次。
