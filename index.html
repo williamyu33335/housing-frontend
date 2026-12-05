@@ -1,11 +1,21 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 
 <head>
   <meta charset="UTF-8">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V13.0.0">
+  <meta name="app-version" content="V14.1.0">
+  <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
+  <script>
+    (function () {
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem("jw_theme") || "light";
+      } catch (_) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
   <title>全国房产金融 WebGIS 智能决策仿真系统</title>
   <!-- 🏠 V8.13.0 本地托管：不依赖任何外部 CDN。
        起因：jsdelivr 的 echarts（1MB）实测 25~60 秒，loading 卡在首屏，
@@ -13,10 +23,13 @@
   <link rel="stylesheet" href="vendor/leaflet.css">
   <script src="vendor/leaflet.js"></script>
   <script src="vendor/echarts.min.js"></script>
+    <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/app.css">
     <link rel="stylesheet" href="css/mobile.css">
     <link rel="stylesheet" href="css/v12.css">
     <link rel="stylesheet" href="css/v13.css">
+    <link rel="stylesheet" href="css/v14.css">
+    <link rel="stylesheet" href="css/v14-social.css">
 </head>
 
 <body>
@@ -52,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V13.0.0</div>
+  <div id="appBadge">V14.1.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V13.0.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V14.1.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -264,17 +277,20 @@
     <details class="config-group" open>
       <summary>💵 收入与开销</summary>
       <div class="config-body">
-        <div class="form-item">
-          <label id="incomeLabel">税后到手月收入（元）</label>
-          <input type="number" id="monthIncomeNet" value="6500" min="1">
-          <div class="form-hint" id="incomeHint">填你实际能支配的到手收入（已扣个人公积金）。双人/三人模式请填「家庭合计收入」，并选择就业人数；模型会按人均起薪推算各自的薪资曲线。</div>
-        </div>
+        <!-- V14：先问几个人，再问多少钱。顺序反了，填得快的人会把自己的
+             收入当成家庭合计，模型再按人均一除，结果全错。 -->
         <div class="form-item">
           <label>家庭就业人数</label>
           <select id="incomeEarners">
             <option value="1" selected>1 人（只有我）</option>
             <option value="2">2 人（夫妻共同承担）</option>
           </select>
+          <div class="form-hint">先选人数，再填下面的收入。选 2 人时，收入要填两个人的合计。</div>
+        </div>
+        <div class="form-item">
+          <label id="incomeLabel">税后到手月收入（元）</label>
+          <input type="number" id="monthIncomeNet" value="6500" min="1">
+          <div class="form-hint" id="incomeHint">填你实际能支配的到手收入（已扣个人公积金）。双人/三人模式请填「家庭合计收入」，模型会按人均起薪推算各自的薪资曲线。</div>
         </div>
         <div class="form-item">
           <label>每月基础开销（元）</label>

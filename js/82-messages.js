@@ -1,14 +1,13 @@
 /* ============================================================
-   💬 消息（V11.0，一对一聊天 + 系统通知）
+   💬 消息 V14：会话列表 + 聊天页 + 群聊 + 图片/语音/房源卡片
    ------------------------------------------------------------
-   用户原话："这个大厅功能直接删掉就好……都是跟 qq 微信一样只能群聊或者
-   一对一聊天，就像安居客和贝壳里面的消息界面一样。"
-   所以这一版：
-     · 消息页 = 会话列表（系统通知 + 每个人的对话），和贝壳那页结构一致；
-     · 点进对话 = 一对一聊天页（气泡、未读、自动刷新）；
-     · "＋" 输入对方注册的手机号即可发起对话；
-     · 系统通知单独一页（欢迎、隐私说明、平台消息）。
-   隐私：只存文本与时间；不存 IP / 设备号；手机号只用于找人，不展示完整号码。
+   V11 只打通了"文本通道"。V14 把它补成能用的 IM：
+     · 列表里有头像、名字、最后一条消息、未读；
+     · 聊天页支持文字 / 表情 / 图片 / 语音 / 房源卡片 / 系统消息；
+     · 往上滚加载历史（before_id 分页），不再只有首屏 60 条；
+     · 群聊：建群、群成员、群里每条消息带发送人头像和名字；
+     · 点对方头像看公开资料，点"＋"可以找人聊，也可以建群。
+   数据口径：手机号只用于找人，界面永远只显示脱敏号。
    ============================================================ */
 (function () {
   "use strict";
@@ -25,12 +24,19 @@
   var chats = [];
   var unread = { total: 0, chats: 0, notices: 0 };
   var visible = false;
-  var listTimer = null;
-  var chatTimer = null;
-  var currentChat = null;      // {id, peer}
+  var listTimer = null, chatTimer = null;
+  var currentChat = null;
   var chatItems = [];
-  var chatLastId = 0;
+  var chatLastId = 0, chatFirstId = 0, chatHasMore = false, loadingOlder = false;
+  var chatReads = {};          // 成员 id -> last_read_id
+  var recorder = null, recordChunks = [], recordT0 = 0, recording = false, recordTimer = null;
 
+  var EMOJIS = ["😀", "😄", "😅", "😂", "🙂", "😉", "😍", "😘", "😎", "🤔",
+    "😐", "😢", "😭", "😤", "😡", "👍", "👎", "👏", "🙏", "💪",
+    "🤝", "👌", "✌️", "🏠", "🏡", "🏢", "📈", "📉", "💰", "💸",
+    "🔑", "🚇", "🚌", "🏫", "🏥", "🛒", "🌇", "🌃", "☀️", "🌧️"];
+
+  /* ---------------- 基础 ---------------- */
   function timeText(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -48,12 +54,30 @@
     if (isNaN(d.getTime())) return "";
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
-
   function authed() { return !!(window.JWAuth && window.JWAuth.isLoggedIn()); }
-
+  function me() { return (window.JWAuth && window.JWAuth.user()) || null; }
+  function token() { return (window.JWAuth && window.JWAuth.token && window.JWAuth.token()) || ""; }
   function api(path, opts) {
     if (window.JWAuth && window.JWAuth.api) return window.JWAuth.api(path, opts);
     return Promise.reject(new Error("未登录"));
+  }
+  function avatarSrc(id, at) {
+    return host() + "/api/users/" + encodeURIComponent(id) + "/avatar?v=" + encodeURIComponent(at || "0");
+  }
+  function avatarHtml(id, name, at, cls) {
+    var initial = esc(String(name || "?").slice(0, 1));
+    if (id && at) {
+      return '<span class="msg-av img ' + (cls || "") + '"><img src="' + avatarSrc(id, at) + '" alt="" loading="lazy" onerror="this.parentNode.classList.remove(\'img\');this.remove()"></span>';
+    }
+    return '<span class="msg-av ' + (cls || "") + '">' + initial + "</span>";
+  }
+  function mediaUrl(id) {
+    return host() + "/api/chat-media/" + encodeURIComponent(id) + "?t=" + encodeURIComponent(token());
+  }
+  function fmtWan(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return "—";
+    return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " 万";
   }
 
   /* ---------------- 顶部红点 ---------------- */
@@ -75,33 +99,36 @@
     }).catch(function () { });
   }
 
-  /* ---------------- 会话列表 ---------------- */
-  function loadChats() {
-    if (!authed()) { chats = []; paint(); return; }
-    api("/api/chats").then(function (j) {
-      chats = (j && j.chats) || [];
+  /* ---------------- 会话列表（分页） ---------------- */
+  var chatsHasMore = false, chatsLoading = false;
+
+  function loadChats(opts) {
+    opts = opts || {};
+    var append = !!opts.append;
+    if (!authed()) { chats = []; chatsHasMore = false; paint(); return; }
+    if (chatsLoading) return;
+    chatsLoading = true;
+    var offset = append ? chats.length : 0;
+    api("/api/chats?limit=30&offset=" + offset).then(function (j) {
+      var items = (j && j.chats) || [];
+      chats = append ? chats.concat(items) : items;
+      chatsHasMore = !!(j && j.has_more);
+      chatsLoading = false;
       paint();
       refreshUnread();
-    }).catch(function () { });
-  }
-
-  function avatarOf(name) {
-    return '<span class="msg-av">' + esc(String(name || "?").slice(0, 1)) + "</span>";
+    }).catch(function () { chatsLoading = false; });
   }
 
   function paint() {
     var box = $("mMsgBody");
     if (!box) return;
-    var head = document.querySelector("#mScreenMsg .m-screen-head");
-    if (head && !head.querySelector("#msgNewBtn")) {
-      head.innerHTML = '消息<button type="button" class="msg-new" id="msgNewBtn" aria-label="发起聊天">＋</button>';
-    }
-    var u = window.JWAuth && window.JWAuth.user();
+    ensureHead();
     if (!authed()) {
       box.innerHTML =
         '<div class="m-card"><h4>登录后开始聊天</h4>' +
-        '<p class="m-sub">消息只用于一对一沟通和系统通知。登录后可以：</p>' +
+        '<p class="m-sub">消息只用于一对一沟通、群聊和系统通知。登录后可以：</p>' +
         '<div class="m-row"><span class="t">找人</span><span>输入对方注册的手机号</span></div>' +
+        '<div class="m-row"><span class="t">建群</span><span>填几个手机号，一起聊</span></div>' +
         '<div class="m-row"><span class="t">隐私</span><span>不存 IP / 设备号；不向对方展示完整手机号</span></div>' +
         '<div class="m-actions"><button type="button" class="m-btn" id="msgLogin">手机号登录</button></div></div>';
       var login = $("msgLogin");
@@ -110,46 +137,75 @@
       return;
     }
 
-    var rows = "";
-    // 系统通知固定第一行
-    rows += '<button type="button" class="msg-conv" data-notice="1">' +
+    var rows =
+      '<button type="button" class="msg-conv" data-notice="1">' +
       '<span class="msg-av sys">🔔</span>' +
       '<span class="msg-conv-main"><b>系统通知</b><small>' +
       (unread.notices > 0 ? "有 " + unread.notices + " 条未读" : "欢迎、隐私与平台消息") + "</small></span>" +
-      '<span class="msg-conv-side">' + (unread.notices > 0
-        ? '<em class="msg-badge">' + unread.notices + "</em>" : "") + "</span></button>";
+      '<span class="msg-conv-side">' + (unread.notices > 0 ? '<em class="msg-badge">' + unread.notices + "</em>" : "") + "</span></button>";
 
     chats.forEach(function (c, i) {
-      rows += '<button type="button" class="msg-conv" data-chat="' + i + '">' +
-        avatarOf(c.peer_nickname) +
-        '<span class="msg-conv-main"><b>' + esc(c.peer_nickname || "用户") + "</b>" +
+      var isGroup = c.kind === "group";
+      var name = c.display_name || c.peer_nickname || "用户";
+      var av = isGroup
+        ? '<span class="msg-av group">' + (c.members && c.members.length > 2 ? "群" : "群") + "</span>"
+        : avatarHtml(c.peer_id, name, c.peer_avatar_at);
+      rows += '<button type="button" class="msg-conv" data-chat="' + i + '">' + av +
+        '<span class="msg-conv-main"><b>' + esc(name) +
+        (isGroup ? ' <em class="msg-tag">群</em>' : "") + "</b>" +
         '<small>' + (c.last_text ? esc(String(c.last_text).slice(0, 40)) : "开始聊天吧") + "</small></span>" +
         '<span class="msg-conv-side"><span class="t">' + esc(timeText(c.last_message_at || c.last_at)) + "</span>" +
-        (c.unread > 0 ? '<em class="msg-badge">' + c.unread + "</em>" : "") + "</span></button>";
+        (c.unread > 0 ? '<em class="msg-badge">' + (c.unread > 99 ? "99+" : c.unread) + "</em>" : "") + "</span></button>";
     });
 
     if (!chats.length) {
-      rows += '<div class="msg-empty">还没有对话。<br><span>点右上角 ＋，输入对方注册的手机号就能开始。</span></div>';
+      rows += '<div class="msg-empty">还没有对话。<br><span>点右上角 ＋，找人聊或者建个群。</span></div>';
+    } else if (chatsHasMore) {
+      rows += '<button type="button" class="msg-more" id="msgMore">加载更多会话</button>';
     }
-
     box.innerHTML = rows;
     box.querySelectorAll("[data-notice]").forEach(function (b) { b.onclick = openNotices; });
     box.querySelectorAll("[data-chat]").forEach(function (b) {
       b.onclick = function () { openChat(chats[Number(b.getAttribute("data-chat"))]); };
     });
+    var more = $("msgMore");
+    if (more) more.onclick = function () {
+      more.disabled = true;
+      more.textContent = "正在加载…";
+      loadChats({ append: true });
+    };
     bindNewBtn();
+  }
+
+  function ensureHead() {
+    var head = document.querySelector("#mScreenMsg .m-screen-head");
+    if (head && !head.querySelector("#msgNewBtn")) {
+      head.innerHTML = '消息<button type="button" class="msg-new" id="msgNewBtn" aria-label="发起聊天">＋</button>';
+    }
   }
 
   function bindNewBtn() {
     var b = $("msgNewBtn");
-    if (b) b.onclick = openNewChat;
+    if (b) b.onclick = openNewMenu;
   }
 
-  function openNewChat() {
+  function openNewMenu() {
     if (!authed()) { window.JWAuth && window.JWAuth.openLogin(); return; }
     var ui = window.JWUI;
     if (!ui) return;
-    ui.show("<h3>发起聊天</h3><p class=\"m-sub\">输入对方注册时用的手机号。只有一个 <b>意向沟通</b>，不展示给其他人。</p>" +
+    ui.show("<h3>开始一段对话</h3><p class=\"m-sub\">按手机号找人，或者拉几个人建群。</p>" +
+      '<div class="msg-menu">' +
+      '<button type="button" class="msg-menu-item" id="mnuDirect"><i>👤</i><b>找人聊</b><span>输入对方注册的手机号</span></button>' +
+      '<button type="button" class="msg-menu-item" id="mnuGroup"><i>👥</i><b>建群聊</b><span>把几个手机号拉进同一个会话</span></button>' +
+      "</div>");
+    $("mnuDirect").onclick = openNewChat;
+    $("mnuGroup").onclick = openNewGroup;
+  }
+
+  function openNewChat() {
+    var ui = window.JWUI;
+    if (!ui) return;
+    ui.show("<h3>找人聊</h3><p class=\"m-sub\">输入对方注册时用的手机号。手机号只用于找人，不会展示给其他人。</p>" +
       '<label class="jw-field">对方手机号<input id="newChatPhone" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
       '<p class="auth-err" id="newChatErr"></p>' +
       '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="newChatGo">开始聊天</button></div>');
@@ -164,13 +220,51 @@
         .then(function (j) {
           ui.close();
           loadChats();
-          if (j && j.chat) openChat({ id: j.chat.id, peer_nickname: j.chat.peer.nickname,
-                                      peer_id: j.chat.peer.id });
+          if (j && j.chat) {
+            openChat({
+              id: j.chat.id, kind: "direct", peer_id: j.chat.peer.id,
+              display_name: j.chat.peer.nickname, peer_nickname: j.chat.peer.nickname,
+              peer_phone_masked: j.chat.peer.phone_masked, peer_avatar_at: j.chat.peer.avatar_at
+            });
+          }
         })
         .catch(function (err) {
           if (e) e.textContent = (err && err.message) || "打不开对话";
           go.disabled = false;
         });
+    };
+  }
+
+  function openNewGroup() {
+    var ui = window.JWUI;
+    if (!ui) return;
+    ui.show("<h3>建群聊</h3><p class=\"m-sub\">每一行或逗号隔开一个手机号，最多 20 个人。你自己会自动进群。</p>" +
+      '<label class="jw-field">群名称（可不填）<input id="grpTitle" maxlength="20" placeholder="例如：南宁看房小分队"></label>' +
+      '<label class="jw-field">成员手机号<textarea id="grpPhones" rows="4" placeholder="13800000001&#10;13800000002"></textarea></label>' +
+      '<p class="auth-err" id="grpErr"></p>' +
+      '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="grpGo">建群</button></div>');
+    var go = $("grpGo");
+    go.onclick = function () {
+      var raw = ($("grpPhones") || {}).value || "";
+      var phones = raw.split(/[\s,，;；]+/).map(function (s) { return s.trim(); })
+        .filter(function (s) { return /^1[3-9]\d{9}$/.test(s); });
+      var err = $("grpErr");
+      if (!phones.length) { if (err) err.textContent = "至少要一个正确的手机号"; return; }
+      if (phones.length > 20) { if (err) err.textContent = "一次最多拉 20 个人"; return; }
+      go.disabled = true;
+      api("/api/chats/group", {
+        method: "POST",
+        body: JSON.stringify({ title: ($("grpTitle") || {}).value || "", member_phones: phones })
+      }).then(function (j) {
+        ui.close();
+        loadChats();
+        if (j && j.chat) {
+          openChat({ id: j.chat.id, kind: "group", display_name: j.chat.display_name, members: [] });
+        }
+      }).catch(function (e2) {
+        if (err) err.textContent = (e2 && e2.message) || "建群失败";
+        go.disabled = false;
+      });
     };
   }
 
@@ -184,56 +278,117 @@
     page.innerHTML =
       '<div class="chat-head">' +
       '<button type="button" class="chat-back" id="chatBack">‹</button>' +
-      '<div class="chat-title" id="chatTitle">聊天</div>' +
-      '<span class="chat-sub" id="chatSub"></span>' +
+      '<button type="button" class="chat-peer" id="chatPeer">' +
+      '<span class="chat-av" id="chatAv"></span>' +
+      '<span class="chat-who"><b id="chatTitle">聊天</b><small id="chatSub"></small></span>' +
+      "</button>" +
       "</div>" +
+      '<div class="chat-notice" id="chatNotice" hidden></div>' +
       '<div class="chat-list" id="chatList"></div>' +
+      '<div class="chat-emoji" id="chatEmoji" hidden></div>' +
       '<div class="chat-compose">' +
+      '<div class="chat-tools">' +
+      '<button type="button" class="chat-tool" id="chatImg" title="发图片">🖼</button>' +
+      '<button type="button" class="chat-tool" id="chatEmojiBtn" title="表情">😊</button>' +
+      '<button type="button" class="chat-tool" id="chatVoice" title="按住说话">🎙</button>' +
+      '<button type="button" class="chat-tool" id="chatListing" title="分享房源">🏠</button>' +
+      "</div>" +
+      '<div class="chat-inputrow">' +
       '<textarea id="chatInput" maxlength="500" rows="1" placeholder="问预算、片区、租几年…"></textarea>' +
       '<button type="button" class="chat-send" id="chatSend">发送</button>' +
-      "</div>";
+      "</div></div>" +
+      '<input type="file" id="chatFile" accept="image/*" style="display:none;">';
     document.body.appendChild(page);
     $("chatBack").onclick = closeChat;
-    $("chatSend").onclick = sendChat;
+    $("chatPeer").onclick = function () {
+      if (!currentChat) return;
+      if (currentChat.kind === "group") { showGroupInfo(); return; }
+      if (currentChat.peer_id) openProfile(currentChat.peer_id);
+    };
+    $("chatSend").onclick = sendText;
+    $("chatImg").onclick = function () { $("chatFile").click(); };
+    $("chatFile").onchange = onPickImage;
+    $("chatEmojiBtn").onclick = toggleEmoji;
+    $("chatVoice").onclick = toggleVoice;
+    $("chatListing").onclick = function () { pickListingToShare(); };
+    buildEmoji();
     var input = $("chatInput");
     input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); }
     });
     input.addEventListener("input", function () {
       input.style.height = "auto";
       input.style.height = Math.min(120, input.scrollHeight) + "px";
     });
+    $("chatList").addEventListener("scroll", function () {
+      if (this.scrollTop < 36) loadOlder();
+    }, { passive: true });
     return page;
+  }
+
+  function buildEmoji() {
+    var box = $("chatEmoji");
+    if (!box || box.dataset.ready) return;
+    box.dataset.ready = "1";
+    box.innerHTML = EMOJIS.map(function (e) {
+      return '<button type="button" data-emoji="' + e + '">' + e + "</button>";
+    }).join("");
+    box.querySelectorAll("[data-emoji]").forEach(function (b) {
+      b.onclick = function () {
+        var input = $("chatInput");
+        input.value = (input.value || "") + b.getAttribute("data-emoji");
+        input.focus();
+      };
+    });
+  }
+
+  function toggleEmoji() {
+    var box = $("chatEmoji");
+    if (!box) return;
+    box.hidden = !box.hidden;
   }
 
   function openChat(chat) {
     if (!chat) return;
+    try { if (window.MApp && window.MApp.setArc) window.MApp.setArc(false); } catch (_) { }
     currentChat = chat;
     chatItems = [];
-    chatLastId = 0;
+    chatReads = {};
+    chatLastId = 0; chatFirstId = 0; chatHasMore = true; loadingOlder = false;
     var page = ensureChatPage();
-    $("chatTitle").textContent = chat.peer_nickname || "聊天";
-    $("chatSub").textContent = chat.peer_phone_masked || "";
+    var isGroup = chat.kind === "group";
+    $("chatTitle").textContent = chat.display_name || chat.peer_nickname || "聊天";
+    $("chatSub").textContent = isGroup
+      ? ((chat.members && chat.members.length) ? chat.members.length + " 人" : "群聊")
+      : (chat.peer_phone_masked || "");
+    var av = $("chatAv");
+    av.innerHTML = isGroup
+      ? '<span class="msg-av group">群</span>'
+      : avatarHtml(chat.peer_id, chat.display_name || chat.peer_nickname, chat.peer_avatar_at);
     $("chatList").innerHTML = '<div class="msg-empty">正在加载…</div>';
     page.classList.add("on");
     document.body.classList.add("chat-open");
+    var emojiBox = $("chatEmoji");
+    if (emojiBox) emojiBox.hidden = true;
     api("/api/chats/" + chat.id + "/read", { method: "POST", body: "{}" }).catch(function () { });
-    loadChatMessages(false);
+    loadMessages("latest");
+    loadReads();
+    renderNotice(chat.notice || "");
+    if (chat.kind === "group") refreshGroupMeta();
     startChatPoll();
     setTimeout(function () { $("chatInput").focus(); }, 300);
   }
 
-  /* 从别处（房源详情「联系经纪人」）直接开一个会话：
-     chat_id 已经由后端建好，这里只负责把聊天页打开，并预填一句开场白。 */
   function openChatById(chatId, peer) {
     if (!chatId) return;
     if (!authed()) { window.JWAuth && window.JWAuth.openLogin(); return; }
-    var chat = {
-      id: Number(chatId),
+    openChat({
+      id: Number(chatId), kind: "direct",
+      peer_id: (peer && peer.id) || 0,
+      display_name: (peer && peer.nickname) || "经纪人",
       peer_nickname: (peer && peer.nickname) || "经纪人",
       peer_phone_masked: (peer && peer.company) || ""
-    };
-    openChat(chat);
+    });
     var input = $("chatInput");
     if (input && !input.value) {
       input.value = "你好，我想问一下这套房的情况。";
@@ -249,46 +404,245 @@
     document.body.classList.remove("chat-open");
     currentChat = null;
     stopChatPoll();
+    if (recording) stopVoice();
     loadChats();
     refreshUnread();
   }
 
-  function loadChatMessages(append) {
+  function loadMessages(mode) {
     if (!currentChat) return;
-    // 首屏还没回来时若轮询先到（Neon 慢的时候会发生），after_id 还是 0，
-    // 直接 append 会把同一条消息画两遍。这种情况退回"整页重载"。
-    if (append && (!chatLastId || !chatItems.length)) append = false;
-    var after = append ? chatLastId : 0;
-    api("/api/chats/" + currentChat.id + "/messages?after_id=" + after + "&limit=60")
+    if (mode === "older") {
+      if (!chatHasMore || loadingOlder || !chatFirstId) return;
+      loadingOlder = true;
+      api("/api/chats/" + currentChat.id + "/messages?before_id=" + chatFirstId + "&limit=30")
+        .then(function (j) {
+          var list = (j && j.items) || [];
+          if (list.length) {
+            chatItems = list.concat(chatItems);
+            chatFirstId = list[0].id;
+          }
+          if (list.length < 30) chatHasMore = false;
+          loadingOlder = false;
+          paintChat(true);
+        }).catch(function () { loadingOlder = false; });
+      return;
+    }
+    var after = mode === "poll" ? chatLastId : 0;
+    api("/api/chats/" + currentChat.id + "/messages?after_id=" + after + "&limit=50")
       .then(function (j) {
         if (!j || !j.ok) return;
         var list = j.items || [];
-        if (!append) { chatItems = list; chatLastId = list.length ? list[list.length - 1].id : 0; }
-        else if (list.length) {
+        if (mode === "poll") {
+          if (!list.length) return;
           chatItems = chatItems.concat(list);
-          chatLastId = list[list.length - 1].id;
+        } else {
+          chatItems = list;
         }
-        paintChat();
-        if (!append) scrollChatBottom();
-        else if (list.length) { scrollChatBottom(); markRead(); }
+        var real = chatItems.filter(function (m) { return Number(m.id) > 0; });
+        if (real.length) {
+          chatLastId = Math.max.apply(null, real.map(function (m) { return Number(m.id); }));
+          chatFirstId = Math.min.apply(null, real.map(function (m) { return Number(m.id); }));
+        }
+        if (mode === "latest" && list.length < 50) chatHasMore = false;
+        paintChat(false);
+        if (mode !== "older") scrollChatBottom();
+        if (mode === "poll") { markRead(); loadReads(); }
       }).catch(function () { });
   }
 
-  function paintChat() {
+  function loadReads() {
+    if (!currentChat) return;
+    api("/api/chats/" + currentChat.id + "/reads").then(function (j) {
+      var map = {};
+      (j.members || []).forEach(function (m) { map[m.id] = Number(m.last_read_id) || 0; });
+      chatReads = map;
+      paintChat(true);
+    }).catch(function () { });
+  }
+
+  function refreshGroupMeta() {
+    if (!currentChat || currentChat.kind !== "group") return;
+    api("/api/chats/" + currentChat.id + "/info").then(function (j) {
+      if (!j || !j.chat) return;
+      currentChat.members = j.chat.members || [];
+      currentChat.notice = j.chat.notice || "";
+      if (j.chat.title) {
+        currentChat.display_name = j.chat.title;
+        if ($("chatTitle")) $("chatTitle").textContent = j.chat.title;
+      }
+      renderNotice(currentChat.notice);
+    }).catch(function () { });
+  }
+
+  function renderNotice(text) {
+    var box = $("chatNotice");
+    if (!box) return;
+    if (!text) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false;
+    box.innerHTML = '<b>群公告</b><span>' + esc(text) + "</span>";
+  }
+
+  function loadOlder() { loadMessages("older"); }
+
+  function renderMessage(m, groupMode) {
+    var mine = me() && Number(m.from_user) === Number(me().id);
+    var kind = m.kind || "text";
+    if (kind === "system") {
+      return '<div class="chat-sys">' + esc(m.text || "") + "</div>";
+    }
+    if (kind === "recalled") {
+      return '<div class="chat-sys">' + (mine ? "你撤回了一条消息" : "对方撤回了一条消息") + "</div>";
+    }
+    var body = "";
+    if (kind === "image" && m.media_id) {
+      body = '<a class="chat-img" href="' + mediaUrl(m.media_id) + '" target="_blank" rel="noopener">' +
+        '<img src="' + mediaUrl(m.media_id) + '" alt="图片" loading="lazy"></a>';
+    } else if (kind === "voice" && m.media_id) {
+      var dur = (m.payload && m.payload.duration_ms) || 0;
+      body = '<button type="button" class="chat-voice" data-src="' + mediaUrl(m.media_id) + '">' +
+        '<span class="cv-ic">▶</span><span class="cv-txt">语音' +
+        (dur ? " " + Math.round(dur / 1000) + '"' : "") + "</span>" +
+        '<span class="cv-bar"><i></i></span></button>';
+    } else if (kind === "listing" && m.payload) {
+      var p = m.payload || {};
+      body = '<button type="button" class="chat-lcard" data-lid="' + esc(p.lid || p.key || "") + '">' +
+        '<b>' + esc(p.title || "房源") + "</b>" +
+        '<span class="chat-lcard-price">' + fmtWan(p.price_wan) + " · " +
+        (p.area ? esc(p.area) + "㎡" : "面积未知") + (p.district ? " · " + esc(p.district) : "") + "</span>" +
+        '<span class="chat-lcard-go">查看房源 ›</span></button>';
+    } else {
+      body = '<div class="chat-text">' + esc(m.text || "") + "</div>";
+    }
+    var av = mine ? "" : avatarHtml(m.from_user, m.from_nickname, m.from_avatar_at, "sm");
+    var name = (!mine && groupMode) ? '<div class="chat-name">' + esc(m.from_nickname || "对方") + "</div>" : "";
+    var plain = (kind === "image" || kind === "voice" || kind === "listing") ? " media" : "";
+    var mid = (Number(m.id) > 0) ? ' data-mid="' + m.id + '"' : "";
+    return '<div class="chat-row' + (mine ? " mine" : "") + plain + (m._pending ? " pending" : "") + '">' +
+      av +
+      '<div class="chat-bubble"' + mid + '>' + name +
+      '<div class="chat-meta">' + (mine ? "我 · " : "") + esc(clock(m.created_at)) + esc(readLabel(m, mine, groupMode)) + "</div>" +
+      body + "</div></div>";
+  }
+
+  function readLabel(m, mine, groupMode) {
+    if (!mine || !(Number(m.id) > 0) || m._pending) return "";
+    var meId = me() ? Number(me().id) : 0;
+    var others = Object.keys(chatReads).filter(function (k) { return Number(k) !== meId; });
+    if (!others.length) return "";
+    var read = others.filter(function (k) { return Number(chatReads[k]) >= Number(m.id); }).length;
+    if (!groupMode) return read >= others.length ? " · 已读" : " · 未读";
+    if (!read) return " · 未读";
+    return read >= others.length ? " · 全部已读" : " · " + read + " 人已读";
+  }
+
+  function paintChat(keepScroll) {
     var box = $("chatList");
     if (!box) return;
+    var groupMode = currentChat && currentChat.kind === "group";
     if (!chatItems.length) {
       box.innerHTML = '<div class="msg-empty">还没有消息。<br><span>先说说你看的是哪个城市、预算多少。</span></div>';
       return;
     }
-    var me = window.JWAuth && window.JWAuth.user();
-    box.innerHTML = chatItems.map(function (m) {
-      var mine = me && Number(m.from_user) === Number(me.id);
-      return '<div class="chat-row' + (mine ? " mine" : "") + (m._pending ? " pending" : "") + '">' +
-        '<div class="chat-bubble"><div class="chat-meta">' +
-        (mine ? "我" : esc(currentChat && currentChat.peer_nickname || "对方")) + " · " + esc(clock(m.created_at)) +
-        "</div><div class=\"chat-text\">" + esc(m.text) + "</div></div></div>";
-    }).join("");
+    var oldH = box.scrollHeight, oldTop = box.scrollTop;
+    box.innerHTML = chatItems.map(function (m) { return renderMessage(m, groupMode); }).join("");
+    bindChatActions(box);
+    if (keepScroll) box.scrollTop = box.scrollHeight - oldH + oldTop;
+  }
+
+  function bindChatActions(box) {
+    box.querySelectorAll(".chat-voice").forEach(function (b) {
+      if (b.dataset.bound) return;
+      b.dataset.bound = "1";
+      b.onclick = function () { playVoice(b); };
+    });
+    box.querySelectorAll(".chat-lcard").forEach(function (b) {
+      if (b.dataset.bound) return;
+      b.dataset.bound = "1";
+      b.onclick = function () { openListing(b.getAttribute("data-lid")); };
+    });
+    // 长按自己的气泡 = 撤回（两分钟内，服务端判定）
+    box.querySelectorAll(".chat-row.mine .chat-bubble[data-mid]").forEach(function (b) {
+      if (b.dataset.recallBound) return;
+      b.dataset.recallBound = "1";
+      var timer = null;
+      var arm = function () {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () { timer = null; askRecall(b); }, 550);
+      };
+      var disarm = function () { if (timer) { clearTimeout(timer); timer = null; } };
+      b.addEventListener("touchstart", arm, { passive: true });
+      b.addEventListener("touchend", disarm);
+      b.addEventListener("touchmove", disarm);
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); askRecall(b); });
+    });
+  }
+
+  function askRecall(bubble) {
+    var mid = bubble.getAttribute("data-mid");
+    if (!mid || !window.JWUI) return;
+    window.JWUI.show("<h3>撤回这条消息？</h3><p class=\"m-sub\">两分钟内可以撤回；撤回后对方会看到“对方撤回了一条消息”。</p>" +
+      '<div class="m-actions" style="margin-top:14px;">' +
+      '<button type="button" class="m-btn" id="recallYes">撤回</button>' +
+      '<button type="button" class="m-btn plain" id="recallNo">算了</button></div>');
+    var yes = $("recallYes"), no = $("recallNo");
+    if (no) no.onclick = function () { window.JWUI.close(); };
+    if (!yes) return;
+    yes.onclick = function () {
+      yes.disabled = true;
+      api("/api/chats/" + currentChat.id + "/messages/" + mid, { method: "DELETE" })
+        .then(function () {
+          for (var i = 0; i < chatItems.length; i++) {
+            if (String(chatItems[i].id) === String(mid)) {
+              chatItems[i].kind = "recalled";
+              chatItems[i].text = "";
+              chatItems[i].media_id = null;
+              chatItems[i].payload = null;
+              break;
+            }
+          }
+          window.JWUI.close();
+          paintChat(false);
+        })
+        .catch(function (e) {
+          yes.disabled = false;
+          toast((e && e.message) || "撤回失败");
+        });
+    };
+  }
+
+  function playVoice(btn) {
+    try {
+      var bar = btn.querySelector(".cv-bar i");
+      var setBar = function (p) { if (bar) bar.style.width = Math.max(0, Math.min(1, p)) * 100 + "%"; };
+      var old = btn.querySelector("audio");
+      if (old) {
+        if (old.paused) { old.play(); btn.classList.add("playing"); }
+        else { old.pause(); btn.classList.remove("playing"); }
+        return;
+      }
+      var a = document.createElement("audio");
+      a.src = btn.getAttribute("data-src");
+      a.addEventListener("timeupdate", function () {
+        if (a.duration) setBar(a.currentTime / a.duration);
+      });
+      a.onended = function () { btn.classList.remove("playing"); setBar(0); };
+      a.onerror = function () { toast("这段语音播不了（文件可能已删除）"); };
+      btn.appendChild(a);
+      btn.classList.add("playing");
+      a.play().catch(function () { toast("这段语音播放不了"); });
+    } catch (_) { }
+  }
+
+  function openListing(lid) {
+    if (!lid) return;
+    if (/^\d+$/.test(String(lid)) && window.JWL) {
+      window.JWL.detail(lid).then(function (item) {
+        if (item && window.__openListingCard) window.__openListingCard(item);
+        else toast("这套房不在了");
+      }).catch(function () { toast("取不到这套房"); });
+      return;
+    }
+    toast("这条是旧格式的房源卡片，去「房源」里搜一下");
   }
 
   function scrollChatBottom() {
@@ -302,47 +656,384 @@
       .then(function () { refreshUnread(); }).catch(function () { });
   }
 
-  function sendChat() {
+  function pushLocal(msg) {
+    chatItems.push(msg);
+    chatLastId = Math.max(chatLastId, Number(msg.id) || 0);
+    paintChat(false);
+    scrollChatBottom();
+  }
+
+  function sendText() {
     if (!currentChat) return;
     var input = $("chatInput");
     var text = (input.value || "").trim();
     if (!text) return;
-    var btn = $("chatSend");
-    if (btn) btn.disabled = true;
-    var me = window.JWAuth && window.JWAuth.user();
-    // 乐观发送：先把自己的气泡画出来，网络慢也不会像"点了没反应"
     var tmp = {
       id: -Date.now(), conversation_id: currentChat.id,
-      from_user: me ? Number(me.id) : 0, text: text,
+      from_user: me() ? Number(me().id) : 0, text: text, kind: "text",
       created_at: new Date().toISOString(), _pending: true
     };
-    chatItems.push(tmp);
-    paintChat();
-    scrollChatBottom();
+    pushLocal(tmp);
     input.value = "";
     input.style.height = "auto";
+    $("chatEmoji").hidden = true;
     api("/api/chats/" + currentChat.id + "/messages", {
-      method: "POST", body: JSON.stringify({ text: text })
+      method: "POST", body: JSON.stringify({ text: text, kind: "text" })
     }).then(function (j) {
       var i = chatItems.indexOf(tmp);
-      if (j && j.message) {
-        if (i >= 0) chatItems[i] = j.message; else chatItems.push(j.message);
-        chatLastId = Math.max(chatLastId, j.message.id);
-      } else if (i >= 0) {
-        chatItems.splice(i, 1);
-      }
-      paintChat();
+      if (j && j.message) { if (i >= 0) chatItems[i] = j.message; }
+      else if (i >= 0) chatItems.splice(i, 1);
+      paintChat(false);
       scrollChatBottom();
-      if (btn) btn.disabled = false;
     }).catch(function (e) {
       var i = chatItems.indexOf(tmp);
       if (i >= 0) chatItems.splice(i, 1);
-      paintChat();
+      paintChat(false);
       if (!input.value) input.value = text;
       toast(e && e.message ? e.message : "发不出去，检查网络或登录状态");
-      if (btn) btn.disabled = false;
     });
   }
+
+  function sendKind(kind, mediaId, payload, text, tmpExtra) {
+    if (!currentChat) return Promise.resolve();
+    var tmp = {
+      id: -Date.now(), conversation_id: currentChat.id,
+      from_user: me() ? Number(me().id) : 0, kind: kind,
+      text: text || "", payload: payload || null, media_id: mediaId || null,
+      created_at: new Date().toISOString(), _pending: true
+    };
+    Object.keys(tmpExtra || {}).forEach(function (k) { tmp[k] = tmpExtra[k]; });
+    pushLocal(tmp);
+    return api("/api/chats/" + currentChat.id + "/messages", {
+      method: "POST",
+      body: JSON.stringify({ kind: kind, media_id: mediaId, payload: payload, text: text || "" })
+    }).then(function (j) {
+      var i = chatItems.indexOf(tmp);
+      if (j && j.message) { if (i >= 0) chatItems[i] = j.message; }
+      else if (i >= 0) chatItems.splice(i, 1);
+      paintChat(false);
+      scrollChatBottom();
+    }).catch(function (e) {
+      var i = chatItems.indexOf(tmp);
+      if (i >= 0) chatItems.splice(i, 1);
+      paintChat(false);
+      toast(e && e.message ? e.message : "发不出去");
+    });
+  }
+
+  /* ---------- 图片 ---------- */
+  function onPickImage() {
+    var file = $("chatFile");
+    var f = file && file.files && file.files[0];
+    if (!f) return;
+    if (f.type && f.type.indexOf("image/") !== 0) { toast("请选一张图片"); return; }
+    compressImage(f, 1280, 0.82, function (dataUrl) {
+      if (!dataUrl) { toast("这张图读不出来"); return; }
+      toast("正在发送图片…");
+      api("/api/chats/" + currentChat.id + "/media", {
+        method: "POST", body: JSON.stringify({ kind: "image", data: dataUrl })
+      }).then(function (j) {
+        if (j && j.media) sendKind("image", j.media.id, null, "[图片]");
+      }).catch(function (e) { toast((e && e.message) || "图片上传失败"); });
+    });
+    file.value = "";
+  }
+
+  function compressImage(file, maxSide, quality, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var s = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var cv = document.createElement("canvas");
+          cv.width = Math.round(img.width * s);
+          cv.height = Math.round(img.height * s);
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          cb(cv.toDataURL("image/jpeg", quality));
+        } catch (_) { cb(null); }
+      };
+      img.onerror = function () { cb(null); };
+      img.src = fr.result;
+    };
+    fr.onerror = function () { cb(null); };
+    fr.readAsDataURL(file);
+  }
+
+  /* ---------- 语音 ---------- */
+  function toggleVoice() {
+    if (recording) { stopVoice(true); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { toast("这台设备不支持录音"); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      recordChunks = [];
+      var mime = "";
+      try {
+        mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].filter(function (m) {
+          return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m);
+        })[0] || "";
+      } catch (_) { }
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      recorder.ondataavailable = function (e) { if (e.data && e.data.size) recordChunks.push(e.data); };
+      recorder.onstop = function () {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) { }
+        var dur = Date.now() - recordT0;
+        recording = false;
+        if (recordTimer) { clearInterval(recordTimer); recordTimer = null; }
+        var btn = $("chatVoice");
+        if (btn) { btn.classList.remove("rec"); btn.textContent = "🎙"; btn.title = "按住说话"; }
+        if (dur < 500) { toast("说话太短了"); return; }
+        var blob = new Blob(recordChunks, { type: recorder.mimeType || "audio/webm" });
+        var fr = new FileReader();
+        fr.onload = function () {
+          toast("正在发送语音…");
+          api("/api/chats/" + currentChat.id + "/media", {
+            method: "POST",
+            body: JSON.stringify({ kind: "voice", data: String(fr.result), mime: blob.type, duration_ms: dur })
+          }).then(function (j) {
+            if (j && j.media) {
+              sendKind("voice", j.media.id, { duration_ms: dur }, "[语音]");
+            }
+          }).catch(function (e) { toast((e && e.message) || "语音上传失败"); });
+        };
+        fr.readAsDataURL(blob);
+      };
+      recordT0 = Date.now();
+      recorder.start();
+      recording = true;
+      var btn = $("chatVoice");
+      if (btn) { btn.classList.add("rec"); btn.textContent = "⏹"; }
+      if (recordTimer) clearInterval(recordTimer);
+      recordTimer = setInterval(function () {
+        if (!recording) return;
+        var sec = Math.round((Date.now() - recordT0) / 1000);
+        var b = $("chatVoice");
+        if (b) b.title = "录音中 " + sec + " 秒，再点一次停止";
+        if (sec >= 120) { toast("到 2 分钟了，自动停止"); stopVoice(); }
+      }, 1000);
+      toast("正在录音，再点一次停止");
+    }).catch(function () { toast("没有麦克风权限"); });
+  }
+
+  function stopVoice() {
+    try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (_) { }
+  }
+
+  /* ---------- 房源卡片 ---------- */
+  function listingPayload(item) {
+    return {
+      lid: item.id || item.listing_id || null,
+      title: item.community || item.title || "房源",
+      price_wan: item.price_wan,
+      area: item.live_area_sqm || item.area_sqm,
+      district: item.district_name || "",
+      house_type: item.house_type || "used"
+    };
+  }
+
+  function pickListingToShare(item) {
+    if (!authed()) { window.JWAuth && window.JWAuth.openLogin(); return; }
+    var ui = window.JWUI;
+    if (!ui) return;
+    if (!item) {
+      ui.show("<h3>分享房源</h3><p class=\"m-sub\">去「房源」里打开一套房，点「分享 → 发给聊天」就能发到这里。</p>");
+      return;
+    }
+    var list = chats.length
+      ? chats.map(function (c, i) {
+        return '<button type="button" class="msg-pick" data-pick="' + i + '">' +
+          '<span class="msg-conv-main"><b>' + esc(c.display_name || c.peer_nickname) + "</b>" +
+          "<small>" + (c.kind === "group" ? "群聊" : "一对一") + "</small></span></button>";
+      }).join("")
+      : '<p class="m-sub">还没有会话。先找人聊，或者建个群。</p>';
+    ui.show("<h3>把房源发给谁</h3>" +
+      '<div class="chat-lcard static"><b>' + esc(item.community || item.title || "房源") + "</b>" +
+      '<span class="chat-lcard-price">' + fmtWan(item.price_wan) + " · " +
+      esc(item.live_area_sqm || item.area_sqm || "—") + "㎡</span></div>" +
+      '<div class="msg-picks">' + list + "</div>");
+    document.querySelectorAll("#jwModal [data-pick]").forEach(function (b) {
+      b.onclick = function () {
+        var c = chats[Number(b.getAttribute("data-pick"))];
+        ui.close();
+        api("/api/chats/" + c.id + "/messages", {
+          method: "POST",
+          body: JSON.stringify({ kind: "listing", payload: listingPayload(item) })
+        }).then(function () {
+          toast("已发给 " + (c.display_name || c.peer_nickname));
+        }).catch(function (e) { toast((e && e.message) || "发送失败"); });
+      };
+    });
+  }
+
+  /* ---------- 资料 ---------- */
+  function openProfile(userId) {
+    if (window.JWMe && window.JWMe.openUserProfile) {
+      window.JWMe.openUserProfile(userId);
+      return;
+    }
+    toast("资料页还没加载好");
+  }
+
+  /* ---------- 群资料：改名 / 加人 / 移除 / 退群 ---------- */
+  function ensureGroupPage() {
+    var page = document.getElementById("groupPage");
+    if (page) return page;
+    page = document.createElement("div");
+    page.id = "groupPage";
+    page.className = "prof-page";
+    page.innerHTML = '<div class="prof-head"><button type="button" class="s-back" id="grpBack">‹</button>' +
+      "<b>群聊信息</b></div><div class=\"prof-body\" id=\"grpBody\"></div>";
+    document.body.appendChild(page);
+    $("grpBack").onclick = function () {
+      page.classList.remove("on");
+      loadChats();
+    };
+    return page;
+  }
+
+  function openGroupInfo() {
+    if (!currentChat || currentChat.kind !== "group") return;
+    try { if (window.MApp && window.MApp.setArc) window.MApp.setArc(false); } catch (_) { }
+    ensureGroupPage().classList.add("on");
+    renderGroupInfo(null);
+    loadGroupInfo();
+  }
+
+  function loadGroupInfo() {
+    if (!currentChat) return;
+    api("/api/chats/" + currentChat.id + "/info").then(function (j) {
+      if (j && j.chat) {
+        currentChat.members = j.chat.members || [];
+        currentChat.display_name = j.chat.title || currentChat.display_name;
+        if ($("chatTitle")) $("chatTitle").textContent = currentChat.display_name;
+        if ($("chatSub")) $("chatSub").textContent = (j.chat.members || []).length + " 人";
+        renderGroupInfo(j.chat);
+      }
+    }).catch(function () { renderGroupInfo(null); });
+  }
+
+  function renderGroupInfo(info) {
+    var body = $("grpBody");
+    if (!body) return;
+    if (!info) { body.innerHTML = '<div class="rec-empty">正在读取群资料…</div>'; return; }
+    var mine = me();
+    var isOwner = info.my_role === "owner";
+    var noticeBlock = '<div class="grp-notice">' +
+      '<div class="grp-notice-head">群公告</div>' +
+      (isOwner
+        ? '<textarea id="grpNotice" rows="2" maxlength="200" placeholder="例如：周六九点青秀万达门口集合">' +
+          esc(info.notice || "") + "</textarea>" +
+          '<button type="button" class="m-btn plain grp-save" id="grpSaveNotice">保存公告</button>'
+        : (info.notice ? '<div class="grp-notice-text">' + esc(info.notice) + "</div>" : '<div class="grp-notice-text empty">群主还没写公告</div>')) +
+      "</div>";
+    var head = '<div class="grp-hero">' +
+      '<div class="grp-avatar">群</div>' +
+      (isOwner
+        ? '<label class="grp-title-line">群名称<input id="grpTitleInput" maxlength="20" value="' + esc(info.title || "") + '"></label>' +
+          '<button type="button" class="m-btn plain grp-save" id="grpSaveTitle">保存群名</button>'
+        : '<div class="grp-title">' + esc(info.title || "群聊") + "</div>") +
+      '<div class="grp-sub">' + (info.members || []).length + " 位成员" +
+      (isOwner ? " · 你是群主" : "") + "</div></div>";
+    var rows = (info.members || []).map(function (m) {
+      var canRemove = isOwner && Number(m.id) !== Number(mine && mine.id);
+      return '<div class="grp-member">' +
+        avatarHtml(m.id, m.nickname, m.avatar_at) +
+        '<div class="grp-member-main"><b>' + esc(m.nickname || "成员") +
+        (Number(m.id) === Number(mine && mine.id) ? "（我）" : "") + "</b>" +
+        "<span>" + (m.role === "owner" ? "群主" : "成员") + "</span></div>" +
+        (canRemove ? '<button type="button" class="grp-remove" data-remove="' + m.id + '">移除</button>' : "") +
+        "</div>";
+    }).join("");
+    body.innerHTML = head + noticeBlock +
+      ((info.members || []).length > 6
+        ? '<input id="grpSearch" class="grp-search" placeholder="搜索群成员" autocomplete="off">'
+        : "") +
+      '<div class="grp-list" id="grpList">' + rows + "</div>" +
+      '<div class="grp-actions">' +
+      '<button type="button" class="m-btn plain" id="grpAdd">＋ 拉人进群</button>' +
+      '<button type="button" class="m-btn plain danger" id="grpLeave">退出群聊</button>' +
+      "</div>";
+
+    var save = $("grpSaveTitle");
+    if (save) save.onclick = function () {
+      var t = ($("grpTitleInput") || {}).value || "";
+      if (!t.trim()) { toast("群名不能为空"); return; }
+      save.disabled = true;
+      api("/api/chats/" + currentChat.id, { method: "PATCH", body: JSON.stringify({ title: t.trim() }) })
+        .then(function () { toast("群名已更新"); loadGroupInfo(); })
+        .catch(function (e) { save.disabled = false; toast((e && e.message) || "改不了群名"); });
+    };
+    document.querySelectorAll("#grpBody [data-remove]").forEach(function (b) {
+      b.onclick = function () {
+        var uid = b.getAttribute("data-remove");
+        if (!window.confirm("把这个成员移出群聊？")) return;
+        api("/api/chats/" + currentChat.id + "/members/" + uid, { method: "DELETE" })
+          .then(function () { toast("已移出"); loadGroupInfo(); })
+          .catch(function (e) { toast((e && e.message) || "移除失败"); });
+      };
+    });
+    var saveNotice = $("grpSaveNotice");
+    if (saveNotice) saveNotice.onclick = function () {
+      var txt = ($("grpNotice") || {}).value || "";
+      saveNotice.disabled = true;
+      api("/api/chats/" + currentChat.id + "/notice", {
+        method: "PATCH", body: JSON.stringify({ notice: txt.trim() })
+      }).then(function () {
+        toast("公告已更新");
+        loadGroupInfo();
+      }).catch(function (e) { saveNotice.disabled = false; toast((e && e.message) || "保存失败"); });
+    };
+    var search = $("grpSearch");
+    if (search) search.oninput = function () {
+      var kw = (search.value || "").trim().toLowerCase();
+      document.querySelectorAll("#grpList .grp-member").forEach(function (row) {
+        var hit = !kw || (row.textContent || "").toLowerCase().indexOf(kw) >= 0;
+        row.style.display = hit ? "" : "none";
+      });
+    };
+    var addBtn = $("grpAdd");
+    if (addBtn) addBtn.onclick = openAddMembers;
+    var leaveBtn = $("grpLeave");
+    if (leaveBtn) leaveBtn.onclick = function () {
+      if (!window.confirm("退出这个群聊？")) return;
+      api("/api/chats/" + currentChat.id + "/leave", { method: "POST", body: "{}" })
+        .then(function () {
+          var page = document.getElementById("groupPage");
+          if (page) page.classList.remove("on");
+          closeChat();
+          toast("已退出群聊");
+        })
+        .catch(function (e) { toast((e && e.message) || "退群失败"); });
+    };
+  }
+
+  function openAddMembers() {
+    var ui = window.JWUI;
+    if (!ui) return;
+    ui.show("<h3>拉人进群</h3><p class=\"m-sub\">每行一个手机号，只能拉到已经注册的人。</p>" +
+      '<label class="jw-field">手机号<textarea id="grpPhones2" rows="4" placeholder="13800000001&#10;13800000002"></textarea></label>' +
+      '<p class="auth-err" id="grpAddErr"></p>' +
+      '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="grpAddGo">拉进群</button></div>');
+    var go = $("grpAddGo");
+    go.onclick = function () {
+      var raw = ($("grpPhones2") || {}).value || "";
+      var phones = raw.split(/[\s,，;；]+/).map(function (s) { return s.trim(); })
+        .filter(function (s) { return /^1[3-9]\d{9}$/.test(s); });
+      if (!phones.length) { $("grpAddErr").textContent = "至少一个正确的手机号"; return; }
+      go.disabled = true;
+      api("/api/chats/" + currentChat.id + "/members", {
+        method: "POST", body: JSON.stringify({ member_phones: phones })
+      }).then(function (j) {
+        ui.close();
+        toast("已拉进 " + ((j.added || []).length) + " 人");
+        loadGroupInfo();
+      }).catch(function (e) {
+        go.disabled = false;
+        $("grpAddErr").textContent = (e && e.message) || "拉人失败";
+      });
+    };
+  }
+
+  function showGroupInfo() { openGroupInfo(); }
 
   /* ---------------- 系统通知页 ---------------- */
   function openNotices() {
@@ -367,7 +1058,7 @@
       if (!items.length) { box.innerHTML = '<div class="msg-empty">暂时没有系统通知。</div>'; return; }
       box.innerHTML = items.map(function (n) {
         return '<div class="notice-item"><div class="notice-title">' + esc(n.title || "通知") +
-          '<span>' + esc(timeText(n.created_at)) + "</span></div>" +
+          "<span>" + esc(timeText(n.created_at)) + "</span></div>" +
           '<div class="notice-body">' + esc(n.body || "") + "</div></div>";
       }).join("");
       api("/api/notifications/read", { method: "POST", body: "{}" })
@@ -387,7 +1078,7 @@
   function stopListPoll() { if (listTimer) { clearInterval(listTimer); listTimer = null; } }
   function startChatPoll() {
     stopChatPoll();
-    chatTimer = setInterval(function () { if (currentChat) loadChatMessages(true); }, 4000);
+    chatTimer = setInterval(function () { if (currentChat) loadMessages("poll"); }, 4000);
   }
   function stopChatPoll() { if (chatTimer) { clearInterval(chatTimer); chatTimer = null; } }
 
@@ -412,7 +1103,7 @@
   }
 
   function onAuthChanged() {
-    if (visible) { render(); } else { refreshUnread(); }
+    if (visible) render(); else refreshUnread();
   }
 
   window.JWMsg = {
@@ -421,10 +1112,11 @@
     onAuthChanged: onAuthChanged,
     refreshUnread: refreshUnread,
     openChatById: openChatById,
+    shareListing: pickListingToShare,
+    openProfile: openProfile,
     polling: function () { return true; },
     setPolling: function () { }
   };
 
-  // 启动时同步一次未读数（红点）
   setTimeout(function () { if (authed()) refreshUnread(); }, 2200);
 })();

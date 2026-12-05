@@ -7,7 +7,17 @@
              ③ 把“必须填”的组挪到前面，进阶选项放最后。
        ============================================================ */
     (function () {
-      var COLORS = ["#f87171", "#fb923c", "#facc15", "#34d399", "#38bdf8", "#a78bfa", "#f472b6"];
+      // 深色：高饱和七色，压在深底上才亮得起来；
+      // 浅色：同色系压暗一档，否则红/黄在白色背景上像报错。
+      var COLORS_DARK = ["#f87171", "#fb923c", "#facc15", "#34d399", "#38bdf8", "#a78bfa", "#f472b6"];
+      var COLORS_LIGHT = ["#2563eb", "#0d9488", "#7c3aed", "#b45309", "#0284c7", "#be185d", "#4d7c0f"];
+
+      function isLight() {
+        return document.documentElement.dataset.theme === "light";
+      }
+      function palette() {
+        return isLight() ? COLORS_LIGHT : COLORS_DARK;
+      }
 
       function val(id) {
         var el = document.getElementById(id);
@@ -43,8 +53,9 @@
 
       function buildTitles() {
         var groups = document.querySelectorAll("#leftPanel details.config-group, #anchorGroup");
+        var cs = palette();
         Array.prototype.forEach.call(groups, function (g, i) {
-          g.style.setProperty("--cfg-accent", COLORS[i % COLORS.length]);
+          g.style.setProperty("--cfg-accent", cs[i % cs.length]);
           var s = g.querySelector("summary");
           if (!s || s.querySelector(".cfg-title")) return;
           var raw = (s.textContent || "").trim();
@@ -58,6 +69,16 @@
           s.appendChild(h);
         });
       }
+
+      // 换主题时重新上一次色：浅色用压暗的一组，深色用高饱和的一组
+      function recolor() {
+        var groups = document.querySelectorAll("#leftPanel details.config-group, #anchorGroup");
+        var cs = palette();
+        Array.prototype.forEach.call(groups, function (g, i) {
+          g.style.setProperty("--cfg-accent", cs[i % cs.length]);
+        });
+      }
+      document.addEventListener("jw:theme", recolor);
 
       function hints() {
         var v = val;

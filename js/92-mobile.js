@@ -1402,6 +1402,7 @@
 
       function slimListing(x) {
         return {
+          id: x.id || x.listing_id || null,
           key: listingKey(x),
           community: x.community || x.title || "未命名小区",
           price_wan: x.price_wan,
@@ -1429,9 +1430,24 @@
         const k = listingKey(x);
         const list = readList(LS_FAV);
         const i = list.findIndex((it) => it.key === k);
-        if (i >= 0) { list.splice(i, 1); writeList(LS_FAV, list); return false; }
+        const ref = x.id || x.listing_id || k;
+        const payload = {
+          lid: x.id || x.listing_id || null,
+          title: x.community || x.title || "房源",
+          price_wan: x.price_wan,
+          area: x.live_area_sqm || x.area_sqm,
+          district: x.district_name || "",
+          house_type: x.house_type || "used"
+        };
+        if (i >= 0) {
+          list.splice(i, 1);
+          writeList(LS_FAV, list);
+          if (window.JWMe && window.JWMe.unrecord) window.JWMe.unrecord("fav", ref);
+          return false;
+        }
         list.unshift(slimListing(x));
         writeList(LS_FAV, list);
+        if (window.JWMe && window.JWMe.record) window.JWMe.record("fav", ref, payload);
         return true;
       }
 
@@ -1439,27 +1455,70 @@
         const list = readList(LS_HIS).filter((it) => it.key !== listingKey(x));
         list.unshift(slimListing(x));
         writeList(LS_HIS, list);
+        if (window.JWMe && window.JWMe.record) {
+          window.JWMe.record("view", x.id || x.listing_id || listingKey(x), {
+            lid: x.id || x.listing_id || null,
+            title: x.community || x.title || "房源",
+            price_wan: x.price_wan,
+            area: x.live_area_sqm || x.area_sqm,
+            district: x.district_name || "",
+            house_type: x.house_type || "used"
+          });
+        }
+      }
+
+      function shareLink(x) {
+        const id = x && (x.id || x.listing_id);
+        if (!id) return "";
+        return location.origin + location.pathname + "?listing=" + encodeURIComponent(id);
       }
 
       function shareListing(x) {
-        const text = (x.community || "这套房") + " · " + wan(x.price_wan) + " 万 · " +
-          wan(x.live_area_sqm || x.area_sqm, 0) + "㎡ · " + (x.district_name || "");
-        const done = (msg) => {
-          if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast(msg);
+        const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+          ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const link = shareLink(x);
+        const head = (x.community || "这套房") + " · " + wan(x.price_wan) + " 万 · " +
+          wan(x.live_area_sqm || x.area_sqm, 0) + "㎡" + (x.district_name ? " · " + x.district_name : "");
+        const text = head + (link ? "\n" + link : "");
+        const done = (m) => { try { window.showToast ? window.showToast(m) : (window.HousingApp && window.HousingApp.toast && window.HousingApp.toast(m)); } catch (_) { } };
+        const ui = window.JWUI;
+        if (!ui) {
+          try { navigator.clipboard.writeText(text).then(() => done("已复制")).catch(() => done(text)); } catch (_) { done(text); }
+          return;
+        }
+        ui.show("<h3>分享这套房</h3>" +
+          '<div class="chat-lcard static"><b>' + esc(x.community || "房源") + "</b>" +
+          '<span class="chat-lcard-price">' + esc(wan(x.price_wan)) + " 万 · " +
+          esc(wan(x.live_area_sqm || x.area_sqm, 0)) + "㎡" + (x.district_name ? " · " + esc(x.district_name) : "") + "</span></div>" +
+          '<div class="msg-menu">' +
+          (link ? '<button type="button" class="msg-menu-item" id="shCopy"><i>🔗</i><b>复制链接</b><span>发给微信 / QQ，对方点开就能看这套房</span></button>' : "") +
+          '<button type="button" class="msg-menu-item" id="shChat"><i>💬</i><b>发给聊天</b><span>直接发到经纬置业的对话里</span></button>' +
+          '<button type="button" class="msg-menu-item" id="shSys"><i>↗</i><b>系统分享</b><span>用手机自带的分享面板</span></button>' +
+          "</div>");
+        const copyBtn = document.getElementById("shCopy");
+        if (copyBtn) copyBtn.onclick = function () {
+          try {
+            navigator.clipboard.writeText(text).then(function () { ui.close(); done("链接已复制"); })
+              .catch(function () { done(text); });
+          } catch (_) { done(text); }
         };
-        try {
-          if (navigator.share) {
-            navigator.share({ title: "经纬置业", text: text }).catch(() => { });
-            return;
-          }
-        } catch (_) { }
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(() => done("已复制房源信息")).catch(() => done(text));
-            return;
-          }
-        } catch (_) { }
-        done(text);
+        const chatBtn = document.getElementById("shChat");
+        if (chatBtn) chatBtn.onclick = function () {
+          ui.close();
+          if (window.JWMsg && window.JWMsg.shareListing) window.JWMsg.shareListing(x);
+          else done("消息模块还没加载");
+        };
+        const sysBtn = document.getElementById("shSys");
+        if (sysBtn) sysBtn.onclick = function () {
+          ui.close();
+          try {
+            if (navigator.share) {
+              navigator.share({ title: "经纬置业", text: head, url: link || undefined }).catch(() => { });
+              return;
+            }
+          } catch (_) { }
+          done(text);
+        };
       }
 
       function quickPayHtml(x) {
@@ -1512,6 +1571,7 @@
 
       function openListingCard(x) {
         if (!x) return;
+        setArc(false);
         openListingDetailByData(x);
       }
       window.__openListingCard = openListingCard;   // 验收用：直接喂一个房源对象
@@ -2817,6 +2877,22 @@
         if (window.MQ && MQ.addEventListener) MQ.addEventListener("change", () => window.dispatchEvent(new Event("resize")));
       }
 
+      /* ---------- V14 分享链接：?listing=<id> 直接打开那套房 ---------- */
+      function openSharedListing(id, tries) {
+        tries = tries === undefined ? 12 : tries;
+        if (window.JWL && window.__openListingCard) {
+          window.JWL.detail(id).then((item) => {
+            if (item) window.__openListingCard(item);
+            else if (window.showToast) window.showToast("这套房不在了（可能已下架）");
+          }).catch(() => {
+            if (window.showToast) window.showToast("取不到这套房，检查网络后再试");
+          });
+          return;
+        }
+        if (tries <= 0) return;
+        setTimeout(() => openSharedListing(id, tries - 1), 400);
+      }
+
       function init() {
         bind();
         bindMapChrome();
@@ -2829,6 +2905,8 @@
         if (qt && ["map", "sim", "list", "me"].indexOf(qt) >= 0) setTab(qt, { silent: true });
         if (q.get("mscreen") === "result") { screen = "result"; body.dataset.mscreen = "result"; setCompact(true); }
         if (q.get("expand") === "1") setCompact(false);
+        const lid = q.get("listing");
+        if (lid) setTimeout(() => openSharedListing(lid), 900);
       }
 
       window.MApp = {
@@ -2842,6 +2920,7 @@
         onListings: onListings,
         openListing: openListingCard,
         openMatchPanel: openMatchPanel,
+        setArc: setArc,
         get tab() { return tab; },
         get screen() { return screen; }
       };

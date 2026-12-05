@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    👤 「我的」屏：主题 / 资料 / 统计 / 设置（V10.0，独立模块）
    ------------------------------------------------------------
    为什么从 92-mobile 里搬出来：
@@ -23,6 +23,7 @@
 
   /* ---------------- 主题 ---------------- */
   var THEMES = [
+    { key: "light", name: "白昼", bg: "#f4f6fb", accent: "#2563eb" },
     { key: "blue", name: "深空蓝", bg: "#0b1220", accent: "#38bdf8" },
     { key: "forest", name: "松林绿", bg: "#0b1512", accent: "#34d399" },
     { key: "sunset", name: "落日橙", bg: "#17100c", accent: "#fb923c" },
@@ -31,7 +32,7 @@
   ];
 
   function currentTheme() {
-    try { return localStorage.getItem("jw_theme") || "blue"; } catch (_) { return "blue"; }
+    try { return localStorage.getItem("jw_theme") || "light"; } catch (_) { return "light"; }
   }
 
   function applyTheme(key, save) {
@@ -50,6 +51,8 @@
     document.querySelectorAll("[data-theme-pick]").forEach(function (b) {
       b.classList.toggle("on", b.getAttribute("data-theme-pick") === t.key);
     });
+    // 换主题要通知别的模块（参数分组的配色跟着换一组）
+    try { document.dispatchEvent(new CustomEvent("jw:theme", { detail: { key: t.key } })); } catch (_) { }
   }
 
   function openThemePicker() {
@@ -83,6 +86,42 @@
       var v = JSON.parse(localStorage.getItem(key) || "[]");
       return Array.isArray(v) ? v : [];
     } catch (_) { return []; }
+  }
+
+  /* ---------------- 云端：资料 / 头像 / 记录 ---------------- */
+  var CLOUD = { summary: null, loading: false, at: 0 };
+
+  function hostUrl() { return (window.API_HOST || "").replace(/\/$/, ""); }
+  function authed() { return !!(window.JWAuth && window.JWAuth.isLoggedIn()); }
+  function api(path, opts) {
+    if (window.JWAuth && window.JWAuth.api) return window.JWAuth.api(path, opts);
+    return Promise.reject(new Error("未登录"));
+  }
+  function avatarUrl(id, ver) {
+    return hostUrl() + "/api/users/" + encodeURIComponent(id) + "/avatar?v=" + encodeURIComponent(ver || "0");
+  }
+  /* 浏览/收藏同步到云端；没登录就静默跳过，本机那份仍然留着 */
+  function record(kind, ref, payload) {
+    if (!authed() || ref === undefined || ref === null || ref === "") return;
+    api("/api/me/records", {
+      method: "POST",
+      body: JSON.stringify({ kind: kind, ref: String(ref), payload: payload || null })
+    }).catch(function () { });
+  }
+  function unrecord(kind, ref) {
+    if (!authed() || !ref) return;
+    api("/api/me/records?kind=" + encodeURIComponent(kind) + "&ref=" + encodeURIComponent(String(ref)),
+      { method: "DELETE" }).catch(function () { });
+  }
+  function loadSummary() {
+    if (!authed()) { CLOUD.summary = null; return Promise.resolve(null); }
+    if (CLOUD.loading) return Promise.resolve(CLOUD.summary);
+    CLOUD.loading = true;
+    return api("/api/me/records/summary").then(function (j) {
+      CLOUD.loading = false;
+      if (j && j.ok) { CLOUD.summary = j.counts || null; CLOUD.at = Date.now(); }
+      return CLOUD.summary;
+    }).catch(function () { CLOUD.loading = false; return null; });
   }
 
   /* ---------------- 通用弹窗（别处也在用） ---------------- */
@@ -140,36 +179,45 @@
 
   function openProfileEdit() {
     var p = getProfile();
+    var user = window.JWAuth && window.JWAuth.user();
     var avatars = ["🏠", "🐟", "🌊", "🐱", "🚗", "🍊"];
     var picked = p.avatar || "🏠";
     var imgData = p.avatarImg || "";
+    var cloudUrl = (user && user.avatar_at) ? avatarUrl(user.id, user.avatar_at) : "";
     var preview = function () {
-      return imgData ? '<img src="' + imgData + '" alt="头像">' : esc(picked);
+      if (imgData) return '<img src="' + imgData + '" alt="头像">';
+      if (cloudUrl) return '<img src="' + cloudUrl + '" alt="头像">';
+      return esc(picked);
     };
-    showModal('<h3>个人资料</h3>' +
-      '<p class="m-sub">头像只保存在这台手机上，不上传服务器（账号昵称会同步到云端）。</p>' +
+    showModal("<h3>个人资料</h3>" +
+      '<p class="m-sub">' + (authed()
+        ? "头像、昵称、简介会同步到云端：聊天里对方看得到，手机号仍然只显示脱敏号。"
+        : "还没登录，资料只存在这台手机上。登录后会自动同步一次。") + "</p>" +
       '<div class="jw-avatar-edit">' +
       '<div class="jw-avatar-big" id="jwAvatarBig">' + preview() + "</div>" +
       '<div class="jw-avatar-actions">' +
       '<button type="button" class="m-btn" id="jwAvatarPick">📷 上传照片</button>' +
-      (imgData ? '<button type="button" class="m-btn plain" id="jwAvatarDel">删除照片</button>' : "") +
+      ((imgData || cloudUrl) ? '<button type="button" class="m-btn plain" id="jwAvatarDel">删除照片</button>' : "") +
       "</div></div>" +
       '<input type="file" id="jwAvatarFile" accept="image/*" style="display:none;">' +
       '<p class="m-sub" style="margin:6px 0 4px;">或者用下面的图标：</p>' +
       '<div class="jw-avatars">' + avatars.map(function (a) {
-        return '<button type="button" class="' + (!imgData && a === picked ? "on" : "") +
+        return '<button type="button" class="' + (!imgData && !cloudUrl && a === picked ? "on" : "") +
           '" data-avatar="' + a + '">' + a + "</button>";
       }).join("") + "</div>" +
-      '<label class="jw-field">昵称<input id="jwNick" maxlength="12" value="' + esc(p.name || "本地用户") + '"></label>' +
+      '<label class="jw-field">昵称<input id="jwNick" maxlength="12" value="' +
+      esc((user && user.nickname) || p.name || "本地用户") + '"></label>' +
+      '<label class="jw-field">一句话简介（可选）<input id="jwBio" maxlength="40" value="' +
+      esc((user && user.bio) || p.bio || "") + '" placeholder="例如：在南宁看第一套房"></label>' +
+      '<label class="jw-field">常驻城市（可选）<input id="jwCity" maxlength="10" value="' +
+      esc((user && user.city) || p.city || "") + '" placeholder="例如：南宁"></label>' +
       '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="jwSaveProfile">保存</button></div>');
 
     var repaint = function () {
       var big = document.getElementById("jwAvatarBig");
       if (big) big.innerHTML = preview();
-      var del = document.getElementById("jwAvatarDel");
-      if (del) del.style.display = imgData ? "" : "none";
       document.querySelectorAll("#jwModal [data-avatar]").forEach(function (b) {
-        b.classList.toggle("on", !imgData && b.getAttribute("data-avatar") === picked);
+        b.classList.toggle("on", !imgData && !cloudUrl && b.getAttribute("data-avatar") === picked);
       });
     };
 
@@ -181,7 +229,7 @@
         var f = file.files && file.files[0];
         if (!f) return;
         if (f.type && f.type.indexOf("image/") !== 0) { toast("请选一张 JPG / PNG 图片"); return; }
-        readSquareImage(f, 240, function (data) {
+        readSquareImage(f, 320, function (data) {
           if (!data) { toast("这张图读不出来，换一张试试"); return; }
           imgData = data;
           repaint();
@@ -190,68 +238,238 @@
       };
     }
     var delBtn = document.getElementById("jwAvatarDel");
-    if (delBtn) delBtn.onclick = function () { imgData = ""; repaint(); };
+    if (delBtn) delBtn.onclick = function () { imgData = ""; cloudUrl = ""; repaint(); };
 
     document.querySelectorAll("#jwModal [data-avatar]").forEach(function (b) {
-      b.onclick = function () { picked = b.getAttribute("data-avatar"); imgData = ""; repaint(); };
+      b.onclick = function () { picked = b.getAttribute("data-avatar"); imgData = ""; cloudUrl = ""; repaint(); };
     });
+
     document.getElementById("jwSaveProfile").onclick = function () {
       var name = (document.getElementById("jwNick").value || "").trim() || "本地用户";
-      setProfile({ name: name, avatar: picked, avatarImg: imgData });
-      closeModal();
-      renderMe();
-      // 登录状态下，昵称同步到云端（头像仍然只在本机）
-      if (window.JWAuth && window.JWAuth.isLoggedIn()) window.JWAuth.updateNickname(name);
-      toast("已保存");
+      var bio = (document.getElementById("jwBio").value || "").trim();
+      var city = (document.getElementById("jwCity").value || "").trim();
+      setProfile({ name: name, avatar: picked, avatarImg: imgData, bio: bio, city: city });
+      if (!authed()) {
+        closeModal();
+        renderMe();
+        toast("已保存到本机");
+        return;
+      }
+      var btn = document.getElementById("jwSaveProfile");
+      if (btn) btn.disabled = true;
+      var first = (imgData && imgData.indexOf("data:") === 0)
+        ? api("/api/me/avatar", { method: "POST", body: JSON.stringify({ image: imgData }) })
+        : Promise.resolve(null);
+      first.then(function () {
+        return api("/api/auth/profile", {
+          method: "PATCH",
+          body: JSON.stringify({ nickname: name, bio: bio, city: city })
+        });
+      }).then(function () {
+        return window.JWAuth.refresh();
+      }).then(function () {
+        var u = window.JWAuth.user();
+        setProfile({ name: name, avatar: picked, avatarImg: u && u.avatar_at ? "" : imgData, bio: bio, city: city });
+        closeModal();
+        renderMe();
+        toast("已保存，聊天里对方也能看到");
+      }).catch(function (e) {
+        if (btn) btn.disabled = false;
+        toast((e && e.message) || "保存失败，检查网络");
+      });
     };
   }
 
-  /* ---------------- 统计弹窗 ---------------- */
-  function savedRows(items, emptyText) {
-    if (!items || !items.length) return '<p class="m-sub">' + emptyText + "</p>";
-    return items.map(function (it) {
-      return '<div class="m-saved"><div class="m-saved-main"><b>' + esc(it.community) + "</b>" +
-        "<span>" + wan(it.price_wan) + " 万 · " + wan(it.live_area_sqm || it.area_sqm, 0) + " ㎡" +
-        (it.district_name ? " · " + esc(it.district_name) : "") + "</span></div>" +
-        '<button type="button" class="m-saved-use" data-modal-use="' + esc(it.key) + '">看房源</button></div>';
-    }).join("");
+  /* ---------------- 记录：浏览 / 收藏 / 推演 ---------------- */
+  var REC_KIND = { history: "view", favs: "fav", runs: "sim", plans: "sim" };
+  var REC_TITLE = { view: "浏览记录", fav: "我的收藏", sim: "推演记录" };
+  var recKind = "view";
+  var recItems = null;
+
+  function ensureRecordsPage() {
+    var page = document.getElementById("recordsPage");
+    if (page) return page;
+    page = document.createElement("div");
+    page.id = "recordsPage";
+    page.className = "prof-page";
+    page.innerHTML =
+      '<div class="prof-head"><button type="button" class="s-back" id="recBack">‹</button>' +
+      "<b>我的记录</b></div>" +
+      '<div class="prof-body">' +
+      '<div class="rec-tabs">' +
+      '<button type="button" data-rec="view">浏览</button>' +
+      '<button type="button" data-rec="fav">收藏</button>' +
+      '<button type="button" data-rec="sim">推演</button>' +
+      "</div>" +
+      '<div class="rec-list" id="recList"></div>' +
+      "</div>";
+    document.body.appendChild(page);
+    document.getElementById("recBack").onclick = function () { page.classList.remove("on"); };
+    page.querySelectorAll("[data-rec]").forEach(function (b) {
+      b.onclick = function () { setRecTab(b.getAttribute("data-rec")); };
+    });
+    return page;
   }
 
-  function bindModalUse() {
-    document.querySelectorAll("#jwModal [data-modal-use]").forEach(function (btn) {
-      btn.onclick = function () {
-        var key = btn.getAttribute("data-modal-use");
-        var it = readList("jw_favs").concat(readList("jw_history")).find(function (x) { return x.key === key; });
-        if (!it) return;
-        closeModal();
-        if (window.__openListingCard) window.__openListingCard(it);
+  function openStat(kind) {
+    try { if (window.MApp && window.MApp.setArc) window.MApp.setArc(false); } catch (_) { }
+    var k = REC_KIND[kind] || kind || "view";
+    ensureRecordsPage();
+    var page = document.getElementById("recordsPage");
+    page.classList.add("on");
+    setRecTab(k);
+  }
+
+  function setRecTab(kind) {
+    recKind = kind;
+    recItems = null;
+    var page = document.getElementById("recordsPage");
+    if (page) {
+      page.querySelectorAll("[data-rec]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-rec") === kind);
+      });
+    }
+    var list = document.getElementById("recList");
+    if (list) list.innerHTML = '<div class="rec-empty">正在读取…</div>';
+    loadRecords();
+  }
+
+  function localRecords(kind) {
+    if (kind === "sim") {
+      var sims = readList("jw_sims");
+      return sims.map(function (x) {
+        return { kind: "sim", ref: x.ref, payload: x.payload, updated_at: new Date(x.at || Date.now()).toISOString() };
+      });
+    }
+    var list = readList(kind === "fav" ? "jw_favs" : "jw_history");
+    return list.map(function (x) {
+      return {
+        kind: kind, ref: x.key,
+        payload: {
+          lid: x.id || x.listing_id || null,
+          title: x.community || x.title || "房源",
+          price_wan: x.price_wan, area: x.live_area_sqm || x.area_sqm,
+          district: x.district_name || "", house_type: x.house_type
+        },
+        updated_at: new Date(x.at || Date.now()).toISOString()
       };
     });
   }
 
-  function openStat(kind) {
-    var favs = readList("jw_favs"), his = readList("jw_history");
-    var runs = Number(localStorage.getItem("jw_runs") || 0) || 0;
-    var res = (window.HousingApp && window.HousingApp.currentResult) || null;
-    var best = res && res.top_comprehensive && res.top_comprehensive[0];
-    if (kind === "history") {
-      showModal('<h3>浏览历史</h3>' + savedRows(his, "还没看过房源。去「房源」里点一套看看。"));
-      bindModalUse();
-    } else if (kind === "favs") {
-      showModal('<h3>我的收藏</h3>' + savedRows(favs, "还没收藏。在房源详情里点「☆ 收藏」。"));
-      bindModalUse();
-    } else if (kind === "runs") {
-      showModal('<h3>推演次数</h3><p class="m-sub">你一共推演了 <b style="color:#fbbf24">' + runs + "</b> 次。" +
-        (best ? "上一次推荐：租 " + best.rent_year + " 年 · 贷 " + best.loan_year + " 年。" : "") + "</p>" +
-        '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" data-jwm-close>知道了</button></div>');
-    } else if (kind === "plans") {
-      showModal("<h3>已出方案</h3>" + (best
-        ? '<p class="m-sub">当前有一份推演结果：租 ' + best.rent_year + " 年 · 贷 " + best.loan_year + " 年，30 年后家底 " + wan(best.net_worth_end_wan) + " 万。</p>"
-        : '<p class="m-sub">还没有跑过推演。去「推演」填一次参数，这里就会有结果。</p>'));
-    }
-    document.querySelectorAll("#jwModal [data-jwm-close]").forEach(function (b) {
-      b.onclick = closeModal;
+  function loadRecords() {
+    if (!authed()) { recItems = localRecords(recKind); renderRecords(); return; }
+    api("/api/me/records?kind=" + recKind + "&limit=100").then(function (j) {
+      recItems = (j && j.items) || [];
+      renderRecords();
+    }).catch(function () {
+      recItems = localRecords(recKind);
+      renderRecords();
     });
+  }
+
+  function renderRecords() {
+    var list = document.getElementById("recList");
+    if (!list) return;
+    var items = recItems || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="rec-empty">' + (recKind === "sim"
+        ? "还没跑过推演。去「推演」填一次参数，这里就会留下记录。"
+        : "这里还是空的。去「房源」里看看，点开的房子会自动记下来。") + "</div>";
+      return;
+    }
+    list.innerHTML = items.map(function (it, i) {
+      var p = it.payload || {};
+      var time = timeAgo(it.updated_at || it.created_at);
+      if (it.kind === "sim") {
+        var b = p.best || {};
+        return '<button type="button" class="rec-row" data-rec-i="' + i + '">' +
+          '<div class="rec-main"><b>租 ' + esc(b.rent_year || "—") + " 年 · 贷 " +
+          esc(b.loan_year || "—") + " 年</b><span>" + esc(p.city || "未选城市") + " · " +
+          esc(p.summary || "推演结果") + "</span></div>" +
+          '<div class="rec-side"><b>' + (b.net_worth_wan != null ? esc(b.net_worth_wan) + " 万" : "—") +
+          "</b><span>" + esc(time) + "</span></div></button>";
+      }
+      return '<button type="button" class="rec-row" data-rec-i="' + i + '">' +
+        '<div class="rec-main"><b>' + esc(p.title || "房源") + "</b><span>" +
+        (p.price_wan ? esc(p.price_wan) + " 万 · " : "") +
+        (p.area ? esc(p.area) + "㎡" : "面积未知") +
+        (p.district ? " · " + esc(p.district) : "") + "</span></div>" +
+        '<div class="rec-side"><span>' + esc(time) + "</span></div></button>";
+    }).join("");
+    list.querySelectorAll("[data-rec-i]").forEach(function (b) {
+      b.onclick = function () { openRecord(items[Number(b.getAttribute("data-rec-i"))]); };
+    });
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 60) return "刚刚";
+    if (diff < 3600) return Math.floor(diff / 60) + " 分钟前";
+    if (diff < 86400) return Math.floor(diff / 3600) + " 小时前";
+    if (diff < 86400 * 30) return Math.floor(diff / 86400) + " 天前";
+    return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  }
+
+  function openRecord(it) {
+    if (!it) return;
+    if (it.kind === "sim") { openSimDetail(it); return; }
+    var p = it.payload || {};
+    var lid = p.lid || p.id || (/^\d+$/.test(String(it.ref || "")) ? it.ref : 0);
+    if (lid && window.JWL) {
+      document.getElementById("recordsPage").classList.remove("on");
+      window.JWL.detail(lid).then(function (item) {
+        if (item && window.__openListingCard) window.__openListingCard(item);
+        else toast("这套房不在了");
+      }).catch(function () { toast("取不到这套房，可能已下架"); });
+      return;
+    }
+    toast("这条是旧记录，去「房源」里搜一下小区名");
+  }
+
+  function openSimDetail(it) {
+    var p = it.payload || {};
+    var b = p.best || {};
+    showModal("<h3>这次推演</h3>" +
+      '<p class="m-sub">' + esc(timeAgo(it.updated_at || it.created_at)) + " · " + esc(p.city || "未选城市") + "</p>" +
+      '<div class="m-row"><span class="t">推荐组合</span><span>租 ' + esc(b.rent_year || "—") + " 年 · 贷 " + esc(b.loan_year || "—") + " 年</span></div>" +
+      '<div class="m-row"><span class="t">30 年后净值</span><span>' + (b.net_worth_wan != null ? esc(b.net_worth_wan) + " 万" : "—") + "</span></div>" +
+      '<div class="m-row"><span class="t">月供（真实自付）</span><span>' + (b.self_pay != null ? esc(b.self_pay) + " 元" : "—") + "</span></div>" +
+      '<div class="m-row"><span class="t">综合得分</span><span>' + (b.score != null ? esc(b.score) + " 分" : "—") + "</span></div>" +
+      '<p class="m-sub">这是当时的结果留档。要改参数重新算，回「推演」页。</p>');
+  }
+
+  function saveSim(result, payload) {
+    try {
+      if (!result) return;
+      var best = result.top_comprehensive && result.top_comprehensive[0];
+      if (!best) return;
+      var cityName = (window.HousingApp && window.HousingApp.currentCity && window.HousingApp.currentCity.name) || "未选城市";
+      var rec = {
+        ref: "sim-" + Date.now().toString(36),
+        payload: {
+          city: cityName,
+          summary: "月入 " + (payload && payload.monthly_income_net || "—") + " · 房 " + (payload && payload.house_total_wan || "—") + " 万",
+          best: {
+            rent_year: best.rent_year, loan_year: best.loan_year,
+            net_worth_wan: best.net_worth_end_wan != null ? Number(best.net_worth_end_wan).toFixed(1) : null,
+            self_pay: best.monthly_self_pay != null ? Math.round(best.monthly_self_pay) : null,
+            score: best.comprehensive_score
+          }
+        }
+      };
+      var sims = readList("jw_sims");
+      sims.unshift({ ref: rec.ref, payload: rec.payload, at: Date.now() });
+      try { localStorage.setItem("jw_sims", JSON.stringify(sims.slice(0, 40))); } catch (_) { }
+      if (authed()) {
+        api("/api/me/records", {
+          method: "POST",
+          body: JSON.stringify({ kind: "sim", ref: rec.ref, payload: rec.payload })
+        }).catch(function () { });
+      }
+    } catch (_) { }
   }
 
   /* ---------------- 设置 ---------------- */
@@ -267,7 +485,7 @@
       p.id = "jwSettings";
       document.body.appendChild(p);
     }
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V13.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.1.0";
     var collectOn = !(window.JWCollect && !window.JWCollect.enabled());
     var user = window.JWAuth && window.JWAuth.user();
     var accountLine = user ? ((user.phone_masked || "") + " · 已登录") : "未登录 · 本机";
@@ -278,7 +496,7 @@
       '<button type="button" class="s-row s-link" data-set="account"><span>账号与安全</span><small>' + esc(accountLine) + "</small></button>" +
       '<button type="button" class="s-row s-link" data-set="sales"><span>销售中心</span><small>上传与管理房源</small></button>' +
       '<div class="s-row"><span>消息</span><small>一对一聊天 · 自动刷新</small></div>' +
-      '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">深空蓝</small></button>' +
+      '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">白昼</small></button>' +
       '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
       "</div>" +
       '<div class="s-group">' +
@@ -443,13 +661,14 @@
     var ha = window.HousingApp || {};
     var city = ha.currentCity || null;
     var res = ha.currentResult || null;
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V13.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.1.0";
     var prof = getProfile();
     var favs = readList("jw_favs");
     var his = readList("jw_history");
     var runs = Number(localStorage.getItem("jw_runs") || 0) || 0;
     var best = res && res.top_comprehensive && res.top_comprehensive[0];
     var user = window.JWAuth && window.JWAuth.user();
+    var cs = CLOUD.summary || { view: his.length, fav: favs.length, sim: runs };
 
     var ar = $("anchorRentYear"), al = $("anchorLoanYear"), ad = $("anchorDownStrategy");
     var planned = (ar && ar.value !== "" && al && al.value !== "")
@@ -460,7 +679,10 @@
     box.innerHTML =
       '<div class="m-prof">' +
       '<button type="button" class="m-avatar" data-edit="profile">' +
-      (prof.avatarImg ? '<img src="' + prof.avatarImg + '" alt="头像">' : esc(prof.avatar || "🏠")) +
+      (prof.avatarImg
+        ? '<img src="' + prof.avatarImg + '" alt="头像">'
+        : (user && user.avatar_at ? '<img src="' + avatarUrl(user.id, user.avatar_at) + '" alt="头像">'
+          : esc(prof.avatar || "🏠"))) +
       "</button>" +
       '<div class="m-prof-main"><div class="m-prof-name">' + esc((user && user.nickname) || prof.name || "本地用户") + "</div>" +
       '<div class="m-prof-sub">' + esc(city ? city.name : "未选城市") + " · " + esc(ver) +
@@ -471,9 +693,9 @@
         '<button type="button" class="m-login-card" data-account="login">手机号登录 / 注册<small>换设备也能看到聊天与统计</small></button>') +
 
       '<div class="m-stats">' +
-      '<button type="button" class="m-stat" data-stat="history"><b>' + his.length + "</b><span>浏览</span></button>" +
-      '<button type="button" class="m-stat" data-stat="favs"><b>' + favs.length + "</b><span>收藏</span></button>" +
-      '<button type="button" class="m-stat" data-stat="runs"><b>' + runs + "</b><span>推演</span></button>" +
+      '<button type="button" class="m-stat" data-stat="history"><b>' + cs.view + "</b><span>浏览</span></button>" +
+      '<button type="button" class="m-stat" data-stat="favs"><b>' + cs.fav + "</b><span>收藏</span></button>" +
+      '<button type="button" class="m-stat" data-stat="runs"><b>' + cs.sim + "</b><span>推演</span></button>" +
       '<button type="button" class="m-stat" data-stat="plans"><b>' + (best ? "1" : "0") + "</b><span>已出方案</span></button>" +
       "</div>" +
 
@@ -520,6 +742,73 @@
     });
     var av = box.querySelector("[data-edit='profile']");
     if (av) av.onclick = function () { openProfileEdit(); };
+    // 云端角标：先显示本机数字，取回来再刷一次（只刷一次，不递归）
+    if (authed() && (!CLOUD.summary || Date.now() - CLOUD.at > 15000) && !CLOUD.loading) {
+      loadSummary().then(function (c) { if (c) renderMe(); });
+    }
+  }
+
+
+  /* ---------------- 公开资料页 ---------------- */
+  function openUserProfile(userId) {
+    if (!userId) return;
+    try { if (window.MApp && window.MApp.setArc) window.MApp.setArc(false); } catch (_) { }
+    var page = document.getElementById("userProfilePage");
+    if (!page) {
+      page = document.createElement("div");
+      page.id = "userProfilePage";
+      page.className = "prof-page";
+      page.innerHTML = '<div class="prof-head"><button type="button" class="s-back" id="profileBack">‹</button>' +
+        "<b>个人资料</b></div><div class=\"prof-body\" id=\"profileBody\"></div>";
+      document.body.appendChild(page);
+      document.getElementById("profileBack").onclick = function () { page.classList.remove("on"); };
+    }
+    page.classList.add("on");
+    var body = document.getElementById("profileBody");
+    body.innerHTML = '<div class="rec-empty">正在读取资料…</div>';
+    api("/api/users/" + encodeURIComponent(userId)).then(function (j) {
+      var p = (j && j.profile) || {};
+      var isSelf = !!p.is_self;
+      var av = p.avatar_at
+        ? '<img src="' + avatarUrl(p.id, p.avatar_at) + '" alt="">'
+        : esc(String(p.nickname || "?").slice(0, 1));
+      var since = p.created_at ? new Date(p.created_at) : null;
+      body.innerHTML =
+        '<div class="prof-hero">' +
+        '<div class="prof-big-av">' + av + "</div>" +
+        '<div class="prof-name">' + esc(p.nickname || "用户") + "</div>" +
+        '<div class="prof-meta">' + esc(p.city || "未填城市") + " · " +
+        (since && !isNaN(since.getTime()) ? since.getFullYear() + " 年加入" : "经纬用户") + "</div>" +
+        (p.bio ? '<div class="prof-bio">' + esc(p.bio) + "</div>" : "") +
+        "</div>" +
+        '<div class="prof-actions">' +
+        (isSelf
+          ? '<button type="button" class="m-btn" id="profileEdit">编辑我的资料</button>'
+          : '<button type="button" class="m-btn" id="profileChat">发消息</button>') +
+        "</div>" +
+        '<div class="m-card" style="margin-top:14px;"><h4>公开信息</h4>' +
+        '<div class="m-row"><span class="t">手机号</span><span>' + esc(p.phone_masked || "未绑定") + "</span></div>" +
+        '<div class="m-row"><span class="t">收藏</span><span>' + (p.fav_count || 0) + " 套</span></div>" +
+        '<p class="m-note">只展示这些。手机号中间四位永远不显示，位置、浏览记录都不对外。</p></div>';
+      var chatBtn = document.getElementById("profileChat");
+      if (chatBtn) chatBtn.onclick = function () {
+        chatBtn.disabled = true;
+        api("/api/chats/open_user", { method: "POST", body: JSON.stringify({ user_id: Number(userId) }) })
+          .then(function (r) {
+            page.classList.remove("on");
+            if (window.JWMsg && window.JWMsg.openChatById) {
+              window.JWMsg.openChatById(r.chat.id, r.chat.peer);
+            }
+          }).catch(function (e) {
+            chatBtn.disabled = false;
+            toast((e && e.message) || "打不开对话");
+          });
+      };
+      var editBtn = document.getElementById("profileEdit");
+      if (editBtn) editBtn.onclick = function () { openProfileEdit(); };
+    }).catch(function (e) {
+      body.innerHTML = '<div class="rec-empty">' + esc((e && e.message) || "取不到资料") + "</div>";
+    });
   }
 
   window.JWUI = JWUI;
@@ -534,8 +823,18 @@
     getProfile: getProfile,
     setProfile: setProfile,
     readList: readList,
+    record: record,
+    unrecord: unrecord,
+    loadSummary: loadSummary,
+    openUserProfile: openUserProfile,
+    saveSim: saveSim,
     toast: toast
   };
+
+  // 每次推演成功留一条记录（本机 + 云端各一份）
+  document.addEventListener("jw:result", function (e) {
+    try { saveSim(e.detail && e.detail.result, e.detail && e.detail.payload); } catch (_) { }
+  });
 
   // 主题要在首屏就生效（别的模块不负责这件事）
   try { applyTheme(currentTheme(), false); } catch (_) { }

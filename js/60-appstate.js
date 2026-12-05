@@ -1,4 +1,4 @@
-    /* ============================================================
+﻿    /* ============================================================
        🖥️ V8.10 三视图互斥：params（填数字）/ result（看结论）/ match（挑房）
        ------------------------------------------------------------
        规则只有一条：同一时刻只能有一个视图可见。
@@ -287,9 +287,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V13.0.0 · ${src}`;
+          if (badge) badge.textContent = `V14.1.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V13.0.0 · ${src}`;
+          if (chip) chip.textContent = `V14.1.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");
@@ -572,19 +572,33 @@
         const el = document.getElementById(id);
         if (el) el.addEventListener("input", refreshSpatialChips);
       });
+      // V14：人数先于收入。标签和提示跟着人数走，避免"只填了一个人的收入"
+      // 却被当成家庭合计，模型再除一次人数，两份工资变成半份。
+      const syncIncomeWording = () => {
+        const earn = document.getElementById("incomeEarners");
+        const n = earn ? (parseInt(earn.value, 10) || 1) : 1;
+        const label = document.getElementById("incomeLabel");
+        const hint = document.getElementById("incomeHint");
+        if (label) label.textContent = n >= 2 ? "家庭税后月收入（两人合计，元）" : "税后到手月收入（元）";
+        if (hint) {
+          hint.textContent = n >= 2
+            ? "这里填两个人的合计到手收入（已扣各自公积金）。模型会除以人数得到人均起薪，再推各自的薪资曲线——只填一个人的数，两个人的日子会被算成一个人扛。"
+            : "填你实际能支配的到手收入（已扣个人公积金）。";
+        }
+      };
       const famEl = document.getElementById("familyMode");
       if (famEl) {
         famEl.addEventListener("change", () => {
           const fam = parseInt(famEl.value) || 1;
           const earn = document.getElementById("incomeEarners");
           if (earn) earn.value = fam >= 2 ? "2" : "1";
-          const label = document.getElementById("incomeLabel");
-          if (label) label.textContent = fam >= 2 ? "家庭税后月收入（两人合计，元）" : "税后月收入（元）";
+          syncIncomeWording();
           refreshSpatialChips();
         });
       }
       const earnEl = document.getElementById("incomeEarners");
-      if (earnEl) earnEl.addEventListener("change", refreshSpatialChips);
+      if (earnEl) earnEl.addEventListener("change", () => { syncIncomeWording(); refreshSpatialChips(); });
+      syncIncomeWording();
       ["ownCommuteMin", "rentCommuteMin"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("input", () => { commuteManual = true; refreshSpatialChips(); });
