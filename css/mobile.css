@@ -537,13 +537,14 @@
       }
 
       .m-seg button.on {
-        background: #fbbf24;
-        border-color: #fbbf24;
-        color: #451a03;
+        background: linear-gradient(135deg, var(--theme-accent, #38bdf8), var(--theme-accent-2, #6366f1));
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(var(--rgb-accent), .22);
       }
 
       .m-seg button.on em {
-        color: #78350f;
+        color: rgba(255, 255, 255, .85);
       }
 
       .m-row {
@@ -1088,7 +1089,7 @@
         width: 26px;
         height: 3px;
         border-radius: 0 0 3px 3px;
-        background: linear-gradient(90deg, #38bdf8, #818cf8);
+        background: linear-gradient(90deg, var(--theme-accent, #38bdf8), var(--theme-accent-2, #818cf8));
       }
 
       .m-tab.on .ic {

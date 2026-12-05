@@ -193,79 +193,176 @@
     if (!authed()) { window.JWAuth && window.JWAuth.openLogin(); return; }
     var ui = window.JWUI;
     if (!ui) return;
-    ui.show("<h3>开始一段对话</h3><p class=\"m-sub\">按手机号找人，或者拉几个人建群。</p>" +
+    ui.show("<h3>开始一段对话</h3><p class=\"m-sub\">找人、建群，或者加入一个群。</p>" +
       '<div class="msg-menu">' +
-      '<button type="button" class="msg-menu-item" id="mnuDirect"><i>👤</i><b>找人聊</b><span>输入对方注册的手机号</span></button>' +
-      '<button type="button" class="msg-menu-item" id="mnuGroup"><i>👥</i><b>建群聊</b><span>把几个手机号拉进同一个会话</span></button>' +
+      '<button type="button" class="msg-menu-item" id="mnuDirect"><i>👤</i><b>找人聊</b><span>手机号、昵称、城市、简介都能搜</span></button>' +
+      '<button type="button" class="msg-menu-item" id="mnuGroup"><i>👥</i><b>建群聊</b><span>把人搜出来，拉进同一个会话</span></button>' +
+      '<button type="button" class="msg-menu-item" id="mnuJoin"><i>🔑</i><b>加入群聊</b><span>用群码或群名找群</span></button>' +
       "</div>");
     $("mnuDirect").onclick = openNewChat;
     $("mnuGroup").onclick = openNewGroup;
+    $("mnuJoin").onclick = openJoinGroup;
+  }
+
+  /* 通用：输入框 + 结果列表，搜人（手机号/昵称/城市/简介） */
+  function bindUserSearch(input, list, onPick, actionText) {
+    var timer = null, seq = 0;
+    var run = function () {
+      var q = (input.value || "").trim();
+      if (!q) { list.innerHTML = '<div class="usr-empty">输入手机号、昵称、城市或简介</div>'; return; }
+      var my = ++seq;
+      list.innerHTML = '<div class="usr-empty">正在搜…</div>';
+      api("/api/users/search?q=" + encodeURIComponent(q)).then(function (j) {
+        if (my !== seq) return;
+        var items = (j && j.items) || [];
+        if (!items.length) { list.innerHTML = '<div class="usr-empty">没搜到，换个词试试</div>'; return; }
+        list.innerHTML = items.map(function (u, i) {
+          var sub = [u.city, u.bio, u.phone_masked].filter(Boolean).join(" · ");
+          return '<div class="usr-row">' + avatarHtml(u.id, u.nickname, u.avatar_at) +
+            '<div class="usr-main"><b>' + esc(u.nickname || "用户") + "</b><span>" +
+            esc(sub || "暂无资料") + "</span></div>" +
+            '<button type="button" class="usr-act" data-user="' + i + '">' + (actionText || "发消息") + "</button></div>";
+        }).join("");
+        list.querySelectorAll("[data-user]").forEach(function (b) {
+          b.onclick = function () { onPick(items[Number(b.getAttribute("data-user"))], b); };
+        });
+      }).catch(function () {
+        if (my === seq) list.innerHTML = '<div class="usr-empty">搜索失败，检查网络</div>';
+      });
+    };
+    input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+    run();
   }
 
   function openNewChat() {
     var ui = window.JWUI;
     if (!ui) return;
-    ui.show("<h3>找人聊</h3><p class=\"m-sub\">输入对方注册时用的手机号。手机号只用于找人，不会展示给其他人。</p>" +
-      '<label class="jw-field">对方手机号<input id="newChatPhone" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></label>' +
-      '<p class="auth-err" id="newChatErr"></p>' +
-      '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="newChatGo">开始聊天</button></div>');
-    var go = $("newChatGo");
-    if (!go) return;
-    go.onclick = function () {
-      var p = ($("newChatPhone") || {}).value || "";
-      var e = $("newChatErr");
-      if (!/^1[3-9]\d{9}$/.test(p)) { if (e) e.textContent = "手机号格式不对"; return; }
-      go.disabled = true;
-      api("/api/chats/open", { method: "POST", body: JSON.stringify({ peer_phone: p }) })
-        .then(function (j) {
-          ui.close();
+    ui.show("<h3>找人聊</h3><p class=\"m-sub\">搜手机号、昵称、城市或简介，按相似度排。</p>" +
+      '<input id="usrQ" class="grp-search" placeholder="手机号 / 昵称 / 城市 / 简介" autocomplete="off">' +
+      '<div class="usr-list" id="usrList"></div>');
+    bindUserSearch($("usrQ"), $("usrList"), function (u) {
+      ui.close();
+      api("/api/chats/open_user", { method: "POST", body: JSON.stringify({ user_id: Number(u.id) }) })
+        .then(function (r) {
           loadChats();
-          if (j && j.chat) {
+          if (r && r.chat) {
             openChat({
-              id: j.chat.id, kind: "direct", peer_id: j.chat.peer.id,
-              display_name: j.chat.peer.nickname, peer_nickname: j.chat.peer.nickname,
-              peer_phone_masked: j.chat.peer.phone_masked, peer_avatar_at: j.chat.peer.avatar_at
+              id: r.chat.id, kind: "direct", peer_id: r.chat.peer.id,
+              display_name: r.chat.peer.nickname, peer_nickname: r.chat.peer.nickname,
+              peer_phone_masked: r.chat.peer.phone_masked, peer_avatar_at: r.chat.peer.avatar_at
             });
           }
         })
-        .catch(function (err) {
-          if (e) e.textContent = (err && err.message) || "打不开对话";
-          go.disabled = false;
-        });
-    };
+        .catch(function (e) { toast((e && e.message) || "打不开对话"); });
+    }, "发消息");
   }
 
   function openNewGroup() {
     var ui = window.JWUI;
     if (!ui) return;
-    ui.show("<h3>建群聊</h3><p class=\"m-sub\">每一行或逗号隔开一个手机号，最多 20 个人。你自己会自动进群。</p>" +
-      '<label class="jw-field">群名称（可不填）<input id="grpTitle" maxlength="20" placeholder="例如：南宁看房小分队"></label>' +
-      '<label class="jw-field">成员手机号<textarea id="grpPhones" rows="4" placeholder="13800000001&#10;13800000002"></textarea></label>' +
+    var picked = [];
+    var paintPicked = function () {
+      var box = $("grpPicked");
+      if (!box) return;
+      box.innerHTML = picked.length
+        ? picked.map(function (u) {
+          return '<span class="grp-chip">' + esc(u.nickname || "成员") +
+            '<button type="button" data-rm="' + u.id + '">✕</button></span>';
+        }).join("")
+        : '<span class="grp-chip-empty">还没选人（至少选 1 个）</span>';
+      box.querySelectorAll("[data-rm]").forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute("data-rm");
+          picked = picked.filter(function (u) { return String(u.id) !== String(id); });
+          paintPicked();
+        };
+      });
+    };
+    ui.show("<h3>建群聊</h3><p class=\"m-sub\">先搜人，点“加上”，再起个群名。</p>" +
+      '<label class="jw-field">群名称（可不填）<input id="grpTitle" maxlength="20" placeholder="例如：周末看房团"></label>' +
+      '<input id="grpQ" class="grp-search" placeholder="搜手机号 / 昵称 / 城市" autocomplete="off">' +
+      '<div class="usr-list" id="grpResults"></div>' +
+      '<div class="grp-picked" id="grpPicked"></div>' +
       '<p class="auth-err" id="grpErr"></p>' +
-      '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="grpGo">建群</button></div>');
+      '<div class="m-actions" style="margin-top:12px;"><button type="button" class="m-btn" id="grpGo">建群</button></div>');
+    paintPicked();
+    bindUserSearch($("grpQ"), $("grpResults"), function (u, btn) {
+      if (!picked.some(function (x) { return String(x.id) === String(u.id); })) {
+        picked.push(u);
+        paintPicked();
+      }
+      if (btn) { btn.textContent = "已选"; btn.disabled = true; }
+    }, "加上");
     var go = $("grpGo");
     go.onclick = function () {
-      var raw = ($("grpPhones") || {}).value || "";
-      var phones = raw.split(/[\s,，;；]+/).map(function (s) { return s.trim(); })
-        .filter(function (s) { return /^1[3-9]\d{9}$/.test(s); });
       var err = $("grpErr");
-      if (!phones.length) { if (err) err.textContent = "至少要一个正确的手机号"; return; }
-      if (phones.length > 20) { if (err) err.textContent = "一次最多拉 20 个人"; return; }
+      if (!picked.length) { if (err) err.textContent = "至少选一个人"; return; }
       go.disabled = true;
       api("/api/chats/group", {
         method: "POST",
-        body: JSON.stringify({ title: ($("grpTitle") || {}).value || "", member_phones: phones })
+        body: JSON.stringify({ title: ($("grpTitle") || {}).value || "",
+                               member_ids: picked.map(function (u) { return Number(u.id); }) })
       }).then(function (j) {
         ui.close();
         loadChats();
         if (j && j.chat) {
-          openChat({ id: j.chat.id, kind: "group", display_name: j.chat.display_name, members: [] });
+          openChat({ id: j.chat.id, kind: "group", display_name: j.chat.display_name,
+                     members: [], notice: "", code: j.chat.code });
         }
-      }).catch(function (e2) {
-        if (err) err.textContent = (e2 && e2.message) || "建群失败";
+      }).catch(function (e) {
         go.disabled = false;
+        if (err) err.textContent = (e && e.message) || "建群失败";
       });
     };
+  }
+
+  function openJoinGroup() {
+    var ui = window.JWUI;
+    if (!ui) return;
+    ui.show("<h3>加入群聊</h3><p class=\"m-sub\">输入群码（6 位数字）或群名的一部分。</p>" +
+      '<input id="joinQ" class="grp-search" placeholder="群码 / 群名" autocomplete="off">' +
+      '<div class="usr-list" id="joinList"></div>');
+    var input = $("joinQ"), list = $("joinList");
+    var timer = null, seq = 0;
+    var run = function () {
+      var q = (input.value || "").trim();
+      if (!q) { list.innerHTML = '<div class="usr-empty">输入群码或群名</div>'; return; }
+      var my = ++seq;
+      list.innerHTML = '<div class="usr-empty">正在找…</div>';
+      api("/api/groups/search?q=" + encodeURIComponent(q)).then(function (j) {
+        if (my !== seq) return;
+        var items = (j && j.items) || [];
+        if (!items.length) { list.innerHTML = '<div class="usr-empty">没找到这个群</div>'; return; }
+        list.innerHTML = items.map(function (g, i) {
+          return '<div class="usr-row"><span class="grp-avatar sm">群</span>' +
+            '<div class="usr-main"><b>' + esc(g.title || "群聊") + '</b><span>群码 ' +
+            esc(g.code || "—") + " · " + (g.member_count || 0) + " 人" +
+            (g.joined ? " · 已在群里" : "") + "</span></div>" +
+            '<button type="button" class="usr-act" data-join="' + i + '">' +
+            (g.joined ? "打开" : "加入") + "</button></div>";
+        }).join("");
+        list.querySelectorAll("[data-join]").forEach(function (b) {
+          b.onclick = function () {
+            var g = items[Number(b.getAttribute("data-join"))];
+            var go = function () {
+              ui.close();
+              loadChats();
+              openChat({ id: g.id, kind: "group", display_name: g.title, members: [],
+                         notice: g.notice || "", code: g.code });
+            };
+            if (g.joined) { go(); return; }
+            b.disabled = true;
+            api("/api/chats/" + g.id + "/join", { method: "POST", body: "{}" })
+              .then(function () { toast("已加入群聊"); go(); })
+              .catch(function (e) { b.disabled = false; toast((e && e.message) || "加不进去"); });
+          };
+        });
+      }).catch(function () {
+        if (my === seq) list.innerHTML = '<div class="usr-empty">搜索失败，检查网络</div>';
+      });
+    };
+    input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+    run();
   }
 
   /* ---------------- 聊天页 ---------------- */
@@ -427,6 +524,8 @@
         }).catch(function () { loadingOlder = false; });
       return;
     }
+    // 首屏还没回来时轮询不能拉全量，否则同一批消息会画两遍（P-19 的老坑）
+    if (mode === "poll" && !chatLastId) return;
     var after = mode === "poll" ? chatLastId : 0;
     api("/api/chats/" + currentChat.id + "/messages?after_id=" + after + "&limit=50")
       .then(function (j) {
@@ -549,6 +648,27 @@
     if (keepScroll) box.scrollTop = box.scrollHeight - oldH + oldTop;
   }
 
+  /* ---------- 图片查看器：应用内打开，不跳浏览器 ---------- */
+  function ensureImageViewer() {
+    var v = document.getElementById("imgViewer");
+    if (v) return v;
+    v = document.createElement("div");
+    v.id = "imgViewer";
+    v.innerHTML = '<button type="button" class="iv-close" id="ivClose">✕</button>' +
+      '<img id="ivImg" alt="图片">';
+    document.body.appendChild(v);
+    $("ivClose").onclick = function () { v.classList.remove("on"); };
+    v.onclick = function (e) { if (e.target === v) v.classList.remove("on"); };
+    return v;
+  }
+
+  function openImageViewer(src) {
+    if (!src) return;
+    var v = ensureImageViewer();
+    $("ivImg").src = src;
+    v.classList.add("on");
+  }
+
   function bindChatActions(box) {
     box.querySelectorAll(".chat-voice").forEach(function (b) {
       if (b.dataset.bound) return;
@@ -559,6 +679,14 @@
       if (b.dataset.bound) return;
       b.dataset.bound = "1";
       b.onclick = function () { openListing(b.getAttribute("data-lid")); };
+    });
+    box.querySelectorAll("a.chat-img").forEach(function (a) {
+      if (a.dataset.ivBound) return;
+      a.dataset.ivBound = "1";
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        openImageViewer(a.getAttribute("href"));
+      });
     });
     // 长按自己的气泡 = 撤回（两分钟内，服务端判定）
     box.querySelectorAll(".chat-row.mine .chat-bubble[data-mid]").forEach(function (b) {
@@ -932,7 +1060,9 @@
           '<button type="button" class="m-btn plain grp-save" id="grpSaveTitle">保存群名</button>'
         : '<div class="grp-title">' + esc(info.title || "群聊") + "</div>") +
       '<div class="grp-sub">' + (info.members || []).length + " 位成员" +
-      (isOwner ? " · 你是群主" : "") + "</div></div>";
+      (isOwner ? " · 你是群主" : "") + "</div>" +
+      (info.code ? '<div class="grp-sub">群码 <span class="grp-code">' + esc(info.code) + '</span><button type="button" class="usr-act grp-copy" id="grpCopyCode">复制</button></div>' : "") +
+      "</div>";
     var rows = (info.members || []).map(function (m) {
       var canRemove = isOwner && Number(m.id) !== Number(mine && mine.id);
       return '<div class="grp-member">' +
@@ -971,6 +1101,14 @@
           .catch(function (e) { toast((e && e.message) || "移除失败"); });
       };
     });
+    var copyCode = $("grpCopyCode");
+    if (copyCode) copyCode.onclick = function () {
+      var code = info.code || "";
+      try {
+        navigator.clipboard.writeText(code).then(function () { toast("群码已复制"); })
+          .catch(function () { toast("群码：" + code); });
+      } catch (_) { toast("群码：" + code); }
+    };
     var saveNotice = $("grpSaveNotice");
     if (saveNotice) saveNotice.onclick = function () {
       var txt = ($("grpNotice") || {}).value || "";
@@ -1009,28 +1147,36 @@
   function openAddMembers() {
     var ui = window.JWUI;
     if (!ui) return;
-    ui.show("<h3>拉人进群</h3><p class=\"m-sub\">每行一个手机号，只能拉到已经注册的人。</p>" +
-      '<label class="jw-field">手机号<textarea id="grpPhones2" rows="4" placeholder="13800000001&#10;13800000002"></textarea></label>' +
-      '<p class="auth-err" id="grpAddErr"></p>' +
-      '<div class="m-actions" style="margin-top:14px;"><button type="button" class="m-btn" id="grpAddGo">拉进群</button></div>');
-    var go = $("grpAddGo");
-    go.onclick = function () {
-      var raw = ($("grpPhones2") || {}).value || "";
-      var phones = raw.split(/[\s,，;；]+/).map(function (s) { return s.trim(); })
-        .filter(function (s) { return /^1[3-9]\d{9}$/.test(s); });
-      if (!phones.length) { $("grpAddErr").textContent = "至少一个正确的手机号"; return; }
-      go.disabled = true;
-      api("/api/chats/" + currentChat.id + "/members", {
-        method: "POST", body: JSON.stringify({ member_phones: phones })
-      }).then(function (j) {
+    var peers = chats.filter(function (c) { return c.kind === "direct" && c.peer_id; })
+      .map(function (c) {
+        return '<div class="usr-row">' + avatarHtml(c.peer_id, c.display_name, c.peer_avatar_at) +
+          '<div class="usr-main"><b>' + esc(c.display_name || "用户") + "</b><span>会话里的联系人</span></div>" +
+          '<button type="button" class="usr-act" data-add="' + c.peer_id + '">拉进群</button></div>';
+      }).join("");
+    ui.show("<h3>拉人进群</h3>" +
+      '<input id="addQ" class="grp-search" placeholder="搜手机号 / 昵称 / 城市" autocomplete="off">' +
+      '<div class="usr-list" id="addResults"></div>' +
+      (peers ? '<p class="m-sub" style="margin:12px 0 6px;">或从已有会话里选：</p><div class="usr-list">' + peers + "</div>" : "") +
+      '<p class="auth-err" id="addErr"></p>');
+    var add = function (uid) {
+      return api("/api/chats/" + currentChat.id + "/members", {
+        method: "POST", body: JSON.stringify({ member_ids: [Number(uid)] })
+      }).then(function () {
         ui.close();
-        toast("已拉进 " + ((j.added || []).length) + " 人");
+        toast("已拉进群");
         loadGroupInfo();
       }).catch(function (e) {
-        go.disabled = false;
-        $("grpAddErr").textContent = (e && e.message) || "拉人失败";
+        var err = $("addErr");
+        if (err) err.textContent = (e && e.message) || "拉人失败";
       });
     };
+    bindUserSearch($("addQ"), $("addResults"), function (u, btn) {
+      if (btn) btn.disabled = true;
+      add(u.id);
+    }, "拉进群");
+    document.querySelectorAll("#jwModal [data-add]").forEach(function (b) {
+      b.onclick = function () { b.disabled = true; add(b.getAttribute("data-add")); };
+    });
   }
 
   function showGroupInfo() { openGroupInfo(); }

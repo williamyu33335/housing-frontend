@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    🎨 V14.0 设计令牌（design tokens）
    ------------------------------------------------------------
    为什么要有这一层：
@@ -81,8 +81,8 @@ html[data-theme="light"] {
 
   --c-t1: #0f172a;
   --c-t2: #33415a;
-  --c-t3: #64748b;
-  --c-t4: #94a3b8;
+  --c-t3: #5a6a84;
+  --c-t4: #7d8aa0;
 
   --c-accent: #2563eb;
   --c-accent-3: #1d4ed8;
@@ -104,4 +104,122 @@ html[data-theme="light"] {
   --rgb-danger: 220, 38, 38;
 
   --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px rgba(15, 23, 42, .06);
+}
+
+/* ------------------------------------------------------------
+   深色主题各自的"界面色"（V14.2）
+   之前五套主题只换 --theme-*，卡片/面板仍是同一片深蓝，
+   切主题像只换了按钮颜色。这里给每套主题一份完整的
+   --c-* / --rgb-*，整体亮度提高，除石墨黑（ink）外都更鲜艳。
+   ------------------------------------------------------------ */
+html[data-theme="blue"] {
+  --theme-bg: #0d1a33;
+  --theme-surface: #16294c;
+  --theme-border: rgba(148, 180, 220, .18);
+
+  --c-bg: #0d1a33;
+  --c-bg-soft: #112242;
+  --c-card: #16294c;
+  --c-line-3: #4f6f9e;
+  --c-line-4: #39527a;
+
+  --c-t1: #f2f7ff;
+  --c-t2: #c9dcf5;
+  --c-t3: #9db4d4;
+  --c-t4: #6f86a8;
+
+  --c-accent: #38bdf8;
+  --c-accent-3: #7dd3fc;
+
+  --rgb-line: 148, 180, 220;
+  --rgb-card: 22, 41, 76;
+  --rgb-panel: 13, 28, 57;
+  --rgb-sheet: 9, 20, 42;
+  --rgb-bar: 8, 18, 38;
+  --rgb-shadow: 2, 8, 20;
+  --rgb-accent: 56, 189, 248;
+}
+
+html[data-theme="forest"] {
+  --theme-bg: #0c241d;
+  --theme-surface: #164034;
+  --theme-border: rgba(130, 180, 155, .2);
+
+  --c-bg: #0c241d;
+  --c-bg-soft: #103028;
+  --c-card: #164034;
+  --c-line-3: #4a7765;
+  --c-line-4: #35604f;
+
+  --c-t1: #eefcf6;
+  --c-t2: #c6e6d8;
+  --c-t3: #94b8a7;
+  --c-t4: #6f9080;
+
+  --c-accent: #34d399;
+  --c-accent-3: #6ee7b7;
+
+  --rgb-line: 130, 180, 155;
+  --rgb-card: 22, 64, 52;
+  --rgb-panel: 12, 38, 31;
+  --rgb-sheet: 8, 28, 23;
+  --rgb-bar: 7, 24, 20;
+  --rgb-shadow: 2, 10, 8;
+  --rgb-accent: 52, 211, 153;
+}
+
+html[data-theme="sunset"] {
+  --theme-bg: #2a1509;
+  --theme-surface: #452312;
+  --theme-border: rgba(200, 150, 110, .2);
+
+  --c-bg: #2a1509;
+  --c-bg-soft: #351c0d;
+  --c-card: #452312;
+  --c-line-3: #7d5a3c;
+  --c-line-4: #5e4229;
+
+  --c-t1: #fff4ea;
+  --c-t2: #f5d7c2;
+  --c-t3: #d3a98c;
+  --c-t4: #a87f62;
+
+  --c-accent: #fb923c;
+  --c-accent-3: #fdba74;
+
+  --rgb-line: 200, 150, 110;
+  --rgb-card: 69, 35, 18;
+  --rgb-panel: 53, 28, 13;
+  --rgb-sheet: 40, 20, 9;
+  --rgb-bar: 34, 17, 8;
+  --rgb-shadow: 12, 5, 2;
+  --rgb-accent: 251, 146, 60;
+}
+
+html[data-theme="rose"] {
+  --theme-bg: #240f1c;
+  --theme-surface: #401b32;
+  --theme-border: rgba(200, 140, 175, .2);
+
+  --c-bg: #240f1c;
+  --c-bg-soft: #301426;
+  --c-card: #401b32;
+  --c-line-3: #7a4563;
+  --c-line-4: #5c3349;
+
+  --c-t1: #fff0f8;
+  --c-t2: #f2cfe2;
+  --c-t3: #cf9fb8;
+  --c-t4: #a87d95;
+
+  --c-accent: #f472b6;
+  --c-accent-3: #f9a8d4;
+
+  --rgb-line: 200, 140, 175;
+  --rgb-card: 64, 27, 50;
+  --rgb-panel: 48, 20, 38;
+  --rgb-sheet: 36, 14, 28;
+  --rgb-bar: 30, 12, 24;
+  --rgb-shadow: 10, 3, 8;
+  --rgb-accent: 244, 114, 182;
 }

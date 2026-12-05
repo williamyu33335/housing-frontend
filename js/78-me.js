@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    👤 「我的」屏：主题 / 资料 / 统计 / 设置（V10.0，独立模块）
    ------------------------------------------------------------
    为什么从 92-mobile 里搬出来：
@@ -33,6 +33,11 @@
 
   function currentTheme() {
     try { return localStorage.getItem("jw_theme") || "light"; } catch (_) { return "light"; }
+  }
+
+  function themeName() {
+    var t = THEMES.find(function (x) { return x.key === currentTheme(); }) || THEMES[0];
+    return t.name;
   }
 
   function applyTheme(key, save) {
@@ -485,10 +490,11 @@
       p.id = "jwSettings";
       document.body.appendChild(p);
     }
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.1.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.2.0";
     var collectOn = !(window.JWCollect && !window.JWCollect.enabled());
     var user = window.JWAuth && window.JWAuth.user();
     var accountLine = user ? ((user.phone_masked || "") + " · 已登录") : "未登录 · 本机";
+    var curThemeName = (window.JWMe && window.JWMe.themeName) ? window.JWMe.themeName() : "白昼";
     p.innerHTML =
       '<div class="s-head"><button type="button" class="s-back" data-set="back">‹</button><b>设置</b></div>' +
       '<div class="s-body">' +
@@ -496,7 +502,7 @@
       '<button type="button" class="s-row s-link" data-set="account"><span>账号与安全</span><small>' + esc(accountLine) + "</small></button>" +
       '<button type="button" class="s-row s-link" data-set="sales"><span>销售中心</span><small>上传与管理房源</small></button>' +
       '<div class="s-row"><span>消息</span><small>一对一聊天 · 自动刷新</small></div>' +
-      '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">白昼</small></button>' +
+      '<button type="button" class="s-row s-link" data-set="theme"><span>主题颜色</span><small id="sThemeName">' + curThemeName + '</small></button>' +
       '<button type="button" class="s-row s-link" data-set="guide"><span>新手引导</span><small>›</small></button>' +
       "</div>" +
       '<div class="s-group">' +
@@ -661,7 +667,7 @@
     var ha = window.HousingApp || {};
     var city = ha.currentCity || null;
     var res = ha.currentResult || null;
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.1.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V14.2.0";
     var prof = getProfile();
     var favs = readList("jw_favs");
     var his = readList("jw_history");
@@ -815,6 +821,7 @@
   window.JWMe = {
     applyTheme: applyTheme,
     currentTheme: currentTheme,
+    themeName: themeName,
     renderMe: renderMe,
     openSettings: openSettings,
     closeSettings: closeSettings,
@@ -837,5 +844,5 @@
   });
 
   // 主题要在首屏就生效（别的模块不负责这件事）
-  try { applyTheme(currentTheme(), false); } catch (_) { }
+  try { applyTheme(currentTheme(), true); } catch (_) { }
 })();

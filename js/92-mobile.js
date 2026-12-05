@@ -1561,7 +1561,7 @@
           district_name: proj.district || "",
           block: proj.block || "",
           property_type: proj.property_type || "",
-          source: "安居客新房 · 参考价",
+          source: "新房 · 参考价",
           house_type: "new",
           lat: proj.lat, lng: proj.lng,
           geo_level: "exact", geo_approximate: false,
@@ -1719,7 +1719,6 @@
           ["电梯", x.elevator],
           ["房号", x.unit_no],
           ["装修", x.decoration === "rough" ? "毛坯" : (x.decoration === "finished" ? "已装修" : x.decoration)],
-          ["来源", x.source],
           ["挂牌", x.listed_at],
         ].filter(([, v]) => v != null && v !== "");
 
@@ -2552,7 +2551,7 @@
           block: p.block || "",
           property_type: p.property_type || "",
           decoration: "rough",
-          source: "安居客新房 · 参考价",
+          source: "新房 · 参考价",
           house_type: "new",
           lat: p.lat, lng: p.lng,
           geo_level: "exact", geo_approximate: false,

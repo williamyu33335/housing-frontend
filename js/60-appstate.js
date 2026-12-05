@@ -1,4 +1,4 @@
-﻿    /* ============================================================
+    /* ============================================================
        🖥️ V8.10 三视图互斥：params（填数字）/ result（看结论）/ match（挑房）
        ------------------------------------------------------------
        规则只有一条：同一时刻只能有一个视图可见。
@@ -287,9 +287,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V14.1.0 · ${src}`;
+          if (badge) badge.textContent = `V14.2.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V14.1.0 · ${src}`;
+          if (chip) chip.textContent = `V14.2.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");
