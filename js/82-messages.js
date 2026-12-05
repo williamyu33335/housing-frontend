@@ -734,6 +734,8 @@
     return v;
   }
 
+  window.JWOpenImage = openImageViewer;
+
   function openImageViewer(src) {
     if (!src) return;
     var v = ensureImageViewer();

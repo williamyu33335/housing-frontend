@@ -1788,6 +1788,10 @@
             }
             const rows = units.slice(0, 12).map((h, i) =>
               '<button type="button" class="lp-unit" data-unit="' + i + '">' +
+              (h.plan && window.JWAssets && window.JWAssets.plan
+                ? '<img class="lp-unit-plan" loading="lazy" src="' + window.JWAssets.plan(h.plan) +
+                  '" alt="户型图" onerror="this.remove()">'
+                : "") +
               "<b>" + esc(h.room || "户型") + "</b>" +
               "<span>建面 " + wan(h.area, 1) + " ㎡ · 套内约 " + wan(h.area * 0.78, 0) + " ㎡</span>" +
               "<em>" + (Number(h.total) > 0 ? wan(h.total) + " 万" : "暂无参考价") + "</em>" +
@@ -1853,6 +1857,7 @@
         loadPoiFor(x);
         loadCommuteFor(x);
         hydrateServerDetail(x);
+        paintProjectGallery(x);
         const pm = document.getElementById("lpPoiMap");
         if (pm) pm.onclick = function () { focusPoiOnMap(x); };
         // 在售户型：点一个进"户型详情"先看信息；推演按钮在户型页最底部（V9.9）
@@ -1925,6 +1930,34 @@
           });
       }
 
+      function paintProjectGallery(x) {
+        var box = document.getElementById("lpPhotos");
+        var p = x && x._project;
+        if (!box || !p) return;
+        var A = window.JWAssets || {};
+        var urls = [];
+        if (p.has_cover && A.project) urls.push(A.project(p.loupan_id));
+        var n = Math.min(Number(p.photos) || 0, 10);
+        for (var i = 0; i < n; i++) {
+          if (A.projectPhoto) urls.push(A.projectPhoto(p.loupan_id, i));
+        }
+        (p.onsale_ids || []).slice(0, 6).forEach(function (id) {
+          if (A.onsale) urls.push(A.onsale(id));
+        });
+        if (!urls.length) return;
+        box.innerHTML = '<div class="lp-sec">楼盘实景 <span class="poi-hint">' +
+          urls.length + " 张</span></div>" +
+          '<div class="lp-photos">' + urls.map(function (u, i) {
+            return '<button type="button" class="lp-photo" data-pimg="' + i + '">' +
+              '<img loading="lazy" src="' + u + '" alt="楼盘图" onerror="this.parentNode.remove()"></button>';
+          }).join("") + "</div>";
+        box.querySelectorAll("[data-pimg]").forEach(function (b) {
+          b.onclick = function () {
+            if (window.JWOpenImage) window.JWOpenImage(urls[Number(b.getAttribute("data-pimg"))]);
+          };
+        });
+      }
+
       function hydrateServerDetail(x) {
         if (!window.JWL || !x || !x.id || x._huxing) return;
         const photos = document.getElementById("lpPhotos");
@@ -1935,16 +1968,28 @@
           const list = item.photos || [];
           if (photos) {
             photos.innerHTML = '<div class="lp-sec">实拍照片 <span class="poi-hint">' +
-              (list.length ? list.length + " 张 · 经纪人上传" : "暂无") + "</span></div>" +
+              (list.length ? list.length + " 张 · 经纪人上传"
+                           : (x.esf_id ? "1 张 · 本地实拍" : "暂无")) + "</span></div>" +
               (list.length
                 ? '<div class="lp-photos">' + list.map(function (p, i) {
                   return '<button type="button" class="lp-photo" data-photo="' + i + '">' +
                     '<img loading="lazy" src="' + window.JWL.photoUrl(p.id) + '" alt="实拍 ' + (i + 1) + '"></button>';
                 }).join("") + "</div>"
-                : '<div class="lp-note">这套房还没有实拍照片。没有就不画图——等经纪人来上传，或者你实地看。</div>');
+                : (function () {
+                  var u = (x.esf_id && window.JWAssets && window.JWAssets.esf)
+                    ? window.JWAssets.esf(x.esf_id) : "";
+                  if (!u) return '<div class="lp-note">这套房还没有实拍照片。没有就不画图——等经纪人来上传，或者你实地看。</div>';
+                  return '<div class="lp-photos"><button type="button" class="lp-photo" data-local="1">' +
+                    '<img loading="lazy" src="' + u + '" alt="实拍照片" onerror="this.parentNode.remove()"></button></div>';
+                })());
             photos.querySelectorAll("[data-photo]").forEach(function (b) {
               b.onclick = function () { openPhotoViewer(list, Number(b.getAttribute("data-photo"))); };
             });
+            var localBtn = photos.querySelector("[data-local]");
+            if (localBtn) localBtn.onclick = function () {
+              var img = localBtn.querySelector("img");
+              if (img && window.JWOpenImage) window.JWOpenImage(img.src);
+            };
           }
           const ag = item.agent;
           if (agentBox) {

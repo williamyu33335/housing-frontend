@@ -33,6 +33,25 @@
       var b = base();
       return b ? b + "/project/" + projectId + ".jpg" : "projects/" + projectId + ".jpg";
     },
+    // 楼盘相册第 i 张（i 从 0 开始，和生成脚本的 _p{i}.jpg 对齐）
+    projectPhoto: function (loupanId, i) {
+      if (!loupanId) return "";
+      var b = base();
+      return b ? b + "/project/" + loupanId + "_p" + i + ".jpg"
+               : "projects_upload/" + loupanId + "_p" + i + ".jpg";
+    },
+    // 户型轮廓图
+    plan: function (key) {
+      if (!key) return "";
+      var b = base();
+      return b ? b + "/plan/" + key + ".jpg" : "plans_upload/" + key + ".jpg";
+    },
+    // 新房在售实景
+    onsale: function (houseId) {
+      if (!houseId) return "";
+      var b = base();
+      return b ? b + "/onsale/" + houseId + ".jpg" : "onsale_upload/" + houseId + ".jpg";
+    },
     // 调试：控制台里 JWAssets.setBase("https://cdn.xxx.com") 立刻切换
     setBase: function (url) {
       try {

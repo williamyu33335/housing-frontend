@@ -61,6 +61,20 @@
       return '<span class="poi-chip">' + esc(counts[k].label) + " " + counts[k].n + "</span>";
     }).join("");
 
+    var assets = window.JWAssets || {};
+    var lid = p.loupan_id || "";
+    var cover = (p.has_cover && lid && assets.project) ? assets.project(lid) : "";
+    var planUrl = (h.plan && assets.plan) ? assets.plan(h.plan) : "";
+    var gallery = [];
+    if (cover) gallery.push(cover);
+    var photoN = Math.min(Number(p.photos) || 0, 8);
+    for (var gi = 0; gi < photoN; gi++) {
+      if (lid && assets.projectPhoto) gallery.push(assets.projectPhoto(lid, gi));
+    }
+    (p.onsale_ids || []).slice(0, 4).forEach(function (hid) {
+      if (assets.onsale) gallery.push(assets.onsale(hid));
+    });
+
     var addr = [p.district || "", p.block || "", p.address || ""].filter(Boolean).join(" · ");
     var tags = [
       p.sale_status || "在售",
@@ -102,9 +116,19 @@
       '<div class="q"><b>' + (m20 ? Math.round(m20).toLocaleString() : "—") + " 元</b><span>贷 20 年月供</span></div>" +
       "</div>" +
       '<div class="lp-note">月供是估算：真实利率、组合贷、公积金抵扣会在推演里逐月算。</div>' +
-      '<div class="lp-sec">户型图</div>' +
-      '<div class="up-plan"><span>户型图暂未收录</span>' +
-      '<small>我们只展示来源里有的信息，不画假图。面积、户型、朝向是页面标价口径。</small></div>' +
+      '<div class="lp-sec">户型图<span class="poi-hint">' + (planUrl ? "点击可放大" : "暂未收录") + "</span></div>" +
+      (planUrl
+        ? '<div class="up-plan up-plan-img"><button type="button" class="up-shot" data-img="' + planUrl + '">' +
+          '<img loading="lazy" src="' + planUrl + '" alt="户型图" onerror="this.parentNode.remove()"></button></div>'
+        : '<div class="up-plan"><span>户型图暂未收录</span>' +
+          '<small>我们只展示来源里有的信息，不画假图。面积、户型、朝向是页面标价口径。</small></div>') +
+      (gallery.length
+        ? '<div class="lp-sec">楼盘实景<span class="poi-hint">' + gallery.length + " 张</span></div>" +
+          '<div class="up-gallery">' + gallery.map(function (u) {
+            return '<button type="button" class="up-shot" data-img="' + u + '">' +
+              '<img loading="lazy" src="' + u + '" alt="楼盘实景"></button>';
+          }).join("") + "</div>"
+        : "") +
       '<div class="lp-sec">楼盘信息</div>' +
       '<div class="up-rows">' + projectRows.map(function (r) {
         return '<div class="up-row"><span>' + r[0] + "</span><b>" + esc(r[1]) + "</b></div>";
@@ -126,6 +150,12 @@
       if (el && fn) el.onclick = fn;
     };
     on("upPoiMap", h.onMap);
+    root.querySelectorAll("[data-img]").forEach(function (b) {
+      b.onclick = function () {
+        var u = b.getAttribute("data-img");
+        if (u && window.JWOpenImage) window.JWOpenImage(u);
+      };
+    });
   }
 
   window.JWUnitPage = { render: render, bind: bind, monthly: monthly };
