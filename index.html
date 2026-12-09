@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V15.0.0">
+  <meta name="app-version" content="V18.0.0">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V15.0.0</div>
+  <div id="appBadge">V18.0.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V15.0.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V18.0.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -318,7 +318,9 @@
       <div class="config-body">
         <div class="form-item" id="rentBaseGroup">
           <label>基准月租金（元）</label>
-          <input type="number" id="rentBase" value="1800" min="1">
+          <input type="number" id="rentBase" value="1800" min="0">
+          <div class="form-hint">已有住房、不打算租房就填 0；双城生活可以填租在别处的价格。</div>
+          <button type="button" class="rent-zero" id="rentZeroBtn">我有房，不租房 →</button>
         </div>
         <div class="form-item" id="rentBaseNote" style="display:none;">
           <label style="color:#60a5fa;">✨ 系统自动搜索最优租金</label>
@@ -603,8 +605,9 @@
     <div class="m-screen-sub" id="mListSub">正在读取房源…</div>
     <!-- V9.0：二手 / 新房两个入口。以前手机端只有二手房，新房户型只有桌面才有 -->
     <div class="m-seg" id="mListSeg" role="tablist">
-      <button type="button" class="on" data-seg="used" role="tab">🏠 二手房 <em id="mSegUsedCount">—</em></button>
-      <button type="button" data-seg="new" role="tab">🏗 新房在售 <em id="mSegNewCount">—</em></button>
+      <button type="button" class="on" data-seg="used" role="tab">🏠 二手房 <em id="mSegUsedCount" class="seg-count">—</em></button>
+      <button type="button" data-seg="new" role="tab">🏗 新房 <em id="mSegNewCount" class="seg-count">—</em></button>
+      <button type="button" data-seg="rent" role="tab">🔑 租房 <em id="mSegRentCount" class="seg-count">—</em></button>
     </div>
     <div class="m-filterbar" id="mListFilter">
       <button type="button" data-lf="region" id="lfDistrict">区域</button>
@@ -612,6 +615,7 @@
       <button type="button" data-lf="area" id="lfArea">面积</button>
       <button type="button" data-lf="rooms" id="lfRooms">户型</button>
       <button type="button" data-lf="ptype" id="lfPtype">类型</button>
+      <button type="button" data-lf="work" id="lfWork">通勤</button>
       <button type="button" data-lf="sort" id="lfSort">排序</button>
     </div>
     <div id="mPaneUsed">
@@ -620,6 +624,16 @@
     </div>
     <div id="mPaneNew" style="display:none;">
       <div id="mHuxing"></div>
+    </div>
+    <div id="mPaneRent" style="display:none;">
+      <div class="m-rentbar" id="mRentBar">
+        <button type="button" data-rf="district" id="rfDistrict">区域</button>
+        <button type="button" data-rf="rent" id="rfRent">租金</button>
+        <button type="button" data-rf="rooms" id="rfRooms">户型</button>
+        <button type="button" data-rf="type" id="rfType">方式</button>
+        <button type="button" data-rf="sort" id="rfSort">排序</button>
+      </div>
+      <div id="mRentBody"></div>
     </div>
   </section>
 

@@ -1734,6 +1734,8 @@
           ? "周边距离以这套房的坐标为圆心，按各类设施的搜索范围（2~3 公里）量的直线距离；不是步行时间。"
           : "";
 
+        const promoTop = detailPromoHtml(x, "top");
+        const promoBottom = detailPromoHtml(x, "bottom");
         const unitCells = [
           ["楼层", x.floor_info || x.floor],
           ["总楼层", x.total_floors],
@@ -1751,6 +1753,7 @@
         const body = document.getElementById("lpBody");
         if (!body) return;
         body.innerHTML =
+          promoTop +
           '<div class="lp-price"><b>' + wan(x.price_wan) + " 万</b>" +
           '<span>' + (pps ? pps.toLocaleString() + " 元/㎡" : "单价未填") + " · " +
           (exact ? "精确到小区" : "只到区（区位中心近似）") + "</span></div>" +
@@ -1810,6 +1813,7 @@
             : (unitCells.length ? "" :
               '<div class="lp-note">这套房只有楼盘级信息（小区、总价、面积），没有「哪层哪套」：楼层、朝向、建成年代还不清楚。</div>')) +
           '<div class="lp-note">位置精度：' + (exact ? "精确到小区" : "只到区（区位中心近似，不是楼栋）") + "。价格是挂牌价，不是成交价。</div>" +
+          promoBottom +
           '<div class="lp-end-gap" aria-hidden="true"></div>';
 
         const fav = isFav(x);
@@ -1858,6 +1862,13 @@
         loadCommuteFor(x);
         hydrateServerDetail(x);
         paintProjectGallery(x);
+        document.querySelectorAll("[data-promo-detail]").forEach(function (b) {
+          b.onclick = function () {
+            var use = document.getElementById("lpUse2");
+            if (use) use.click();
+            else { closeListingPage(); setTab("sim"); setScreen("params"); }
+          };
+        });
         const pm = document.getElementById("lpPoiMap");
         if (pm) pm.onclick = function () { focusPoiOnMap(x); };
         // 在售户型：点一个进"户型详情"先看信息；推演按钮在户型页最底部（V9.9）
@@ -1928,6 +1939,19 @@
           .then(function () {
             if (btn) { btn.disabled = false; btn.textContent = "💬 联系经纪人"; }
           });
+      }
+
+      function detailPromoHtml(x, where) {
+        var idx = Math.abs(Number((x && (x.id || x.esf_id)) || 0)) % 5;
+        var isRent = false;
+        var title = where === "top" ? "先别急着划走：这套值不值，算一遍就知道" : "看完这套，算算「租这里 + 买别处」的十年账";
+        var sub = where === "top"
+          ? "3 分钟，把通勤、首付、月供、30 年资产一次算清。"
+          : "很多人不是买不起，是没算过租多久、买哪里更划算。";
+        return '<button type="button" class="lp-promo lpc' + idx + '" data-promo-detail="' + where + '">' +
+          '<span class="lp-promo-ic">📊</span>' +
+          '<span class="lp-promo-copy"><b>' + title + "</b><small>" + sub + "</small></span>" +
+          '<span class="lp-promo-go">去推演 →</span></button>';
       }
 
       function paintProjectGallery(x) {
@@ -2212,7 +2236,18 @@
         set("lfRooms", "rooms");
         set("lfPtype", "ptype");
         set("lfSort", "sort");
+        var wk = $("lfWork");
+        if (wk) {
+          wk.textContent = lf.work ? lf.work.name : "通勤";
+          wk.classList.toggle("on", !!lf.work);
+        }
       }
+
+      function loadDistCenters() {
+        fetch("districts_centers.json").then(function (r) { return r.json(); })
+          .then(function (d) { window.__distCenters = d; }).catch(function () { });
+      }
+      loadDistCenters();
 
       function districtOptions() {
         const f = window.JWL ? window.JWL.districtFacets() : {};
@@ -2265,6 +2300,49 @@
             paintNewhome();
           }
         };
+        if (kind === "work") {
+          var code = ((window.HousingApp || {}).currentCity || {}).code || "450100";
+          var cache = window.__workDistricts || (window.__workDistricts = {});
+          if (!cache[code]) {
+            fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/" + code + "/districts")
+              .then(function (r) { return r.json(); })
+              .then(function (j) {
+                cache[code] = (j && j.data) || [];
+                openFilterSheet("work");
+              })
+              .catch(function () { cache[code] = []; openFilterSheet("work"); });
+            return;
+          }
+          cfg.title = "通勤起点（工作地点）";
+          cfg.build = function () {
+            var opts = [{ v: "", t: "不设置", sub: "不设置就按默认排序" }];
+            (cache[code] || []).forEach(function (d) {
+              if (d.lat == null || d.lng == null) return;
+              opts.push({
+                v: d.name + "|" + d.lat + "|" + d.lng,
+                t: d.name,
+                sub: "均价 " + Math.round(Number(d.price_sqm) || 0).toLocaleString() + " 元/㎡"
+              });
+            });
+            return [{ type: "chips", key: "workPoint", options: opts }];
+          };
+          cfg.onReset = function (d) { d.workPoint = ""; d.work = null; };
+          cfg.onConfirm = function (st) {
+            if (st.workPoint) {
+              var pp = String(st.workPoint).split("|");
+              st.work = { name: pp[0], lat: Number(pp[1]), lng: Number(pp[2]) };
+              st.sort = "recommend";
+            } else {
+              st.work = null;
+            }
+            lf = st;
+            lfPaintLabels();
+            refreshList();
+            paintNewhome();
+          };
+          F.open(cfg);
+          return;
+        }
         if (kind === "region") {
           cfg.title = "区域";
           cfg.build = function () {
@@ -2325,7 +2403,13 @@
         if (!inp) return;
         let t = null;
         const apply = function () {
-          lf.q = (inp.value || "").trim();
+          const q = (inp.value || "").trim();
+          if (listSeg === "rent") {
+            rentState.q = q;
+            loadRent(true);
+            return;
+          }
+          lf.q = q;
           refreshList();
           paintNewhome();
         };
@@ -2387,11 +2471,29 @@
           (x.block ? " · " + esc(x.block) : "") + "</span><span>" +
           (x.geo_approximate ? "区位中心" : "精确坐标") +
           (x.price_suspect ? " · 单价存疑" : "") + "</span></div>" +
+          (x.rec_score
+            ? '<div class="m-rec"><span class="m-rec-stars">' +
+              "★".repeat(Math.max(1, Math.round(Number(x.rec_stars) || 0))) +
+              "☆".repeat(Math.max(0, 5 - Math.round(Number(x.rec_stars) || 0))) +
+              '</span><span class="m-rec-score">推荐 ' + x.rec_score + " 分</span></div>"
+            : "") +
           "</div></div>";
       }
 
-      function promoCardHtml() {
-        return '<button type="button" class="promo-card" data-promo="sim">' +
+      function tierHeaderHtml(tier) {
+        const map = {
+          Top0: ["Top 0 · 强推荐", "综合最合适，先看这几套"],
+          Top1: ["Top 1 · 优先考虑", "预算/通勤/配套都比较顺"],
+          Top2: ["Top 2 · 可看", "有亮点，也有取舍"],
+          Top3: ["Top 3 · 其他", "不一定最合适，但可以对比"]
+        };
+        const m = map[tier] || [tier, ""];
+        return '<div class="tier-head tier-' + tier + '"><b>' + m[0] + "</b><span>" + m[1] + "</span></div>";
+      }
+
+      function promoCardHtml(idx) {
+        var c = "promo-c" + (Math.abs(Number(idx) || 0) % 5);
+        return '<button type="button" class="promo-card ' + c + '" data-promo="sim">' +
           '<div class="promo-art"><span>📈</span><i>3 分钟</i></div>' +
           '<div class="promo-copy">' +
           '<span class="promo-badge">新人第一步</span>' +
@@ -2404,7 +2506,7 @@
         box.querySelectorAll(".promo-card").forEach(function (n) { n.remove(); });
         var cards = [].slice.call(box.querySelectorAll(".m-lcard"));
         cards.forEach(function (c, i) {
-          if ((i + 1) % 4 === 0) c.insertAdjacentHTML("afterend", promoCardHtml());
+          if ((i + 1) % 4 === 0) c.insertAdjacentHTML("afterend", promoCardHtml(i));
         });
         box.querySelectorAll("[data-promo]").forEach(function (b) {
           b.onclick = function () { setTab("sim"); setScreen("params"); };
@@ -2420,7 +2522,17 @@
         if (old) old.remove();
         const start = append ? box.querySelectorAll("[data-li]").length : 0;
         const pageItems = res.pageItems || res.items || [];
-        box.insertAdjacentHTML("beforeend", pageItems.map((x, idx) => listingCardHtml(x, start + idx)).join(""));
+        let lastTier = append ? (window.__lastRecTier || null) : null;
+        let html = "";
+        pageItems.forEach((x, idx) => {
+          if (x.rec_tier && x.rec_tier !== lastTier) {
+            html += tierHeaderHtml(x.rec_tier);
+            lastTier = x.rec_tier;
+          }
+          html += listingCardHtml(x, start + idx);
+        });
+        window.__lastRecTier = lastTier;
+        box.insertAdjacentHTML("beforeend", html);
         currentListItems = (res.items || []).slice();
         box.dataset.loaded = "1";
         const total = Number(res.total) || 0;
@@ -2707,18 +2819,265 @@
         setScreen("params");
       }
 
+      /* ---------- 租房（V17） ---------- */
+      var rentState = {
+        district: "", min: 0, max: 0, rooms: "", type: "", sort: "default",
+        q: "", offset: 0, total: 0, items: [], loading: false
+      };
+      var rentFacetsCache = null;
+      var RENT_BANDS = [
+        { label: "不限", min: 0, max: 0 },
+        { label: "≤1000", min: 0, max: 1000 },
+        { label: "1000~1500", min: 1000, max: 1500 },
+        { label: "1500~2000", min: 1500, max: 2000 },
+        { label: "2000~3000", min: 2000, max: 3000 },
+        { label: "3000~5000", min: 3000, max: 5000 },
+        { label: "5000+", min: 5000, max: 0 }
+      ];
+
+      function rentQuery(extra) {
+        var ha = window.HousingApp || {};
+        var code = (ha.currentCity && ha.currentCity.code) || "450100";
+        var p = new URLSearchParams();
+        p.set("city_code", code);
+        if (rentState.district) p.set("districts", rentState.district);
+        if (rentState.min) p.set("min_rent", rentState.min);
+        if (rentState.max) p.set("max_rent", rentState.max);
+        if (rentState.rooms) p.set("rooms", rentState.rooms);
+        if (rentState.type) p.set("rent_type", rentState.type);
+        if (rentState.q) p.set("q", rentState.q);
+        p.set("sort", rentState.sort);
+        p.set("limit", "20");
+        p.set("offset", rentState.offset);
+        Object.keys(extra || {}).forEach(function (k) { p.set(k, extra[k]); });
+        return (ha.apiHost || "") + "/api/rent/listings?" + p.toString();
+      }
+
+      function rentCard(x, i) {
+        var cover = (x.image_key && window.JWAssets && window.JWAssets.rent)
+          ? window.JWAssets.rent(x.rent_id) : "";
+        var facts = [
+          x.area_sqm ? Number(x.area_sqm).toFixed(0) + " ㎡" : "",
+          x.bedrooms ? x.bedrooms + " 室" : "",
+          x.living_rooms ? x.living_rooms + " 厅" : "",
+          x.rent_type || "",
+          x.floor_info ? String(x.floor_info).replace(/\s+/g, " ") : ""
+        ].filter(Boolean).join(" · ");
+        var tags = (x.tags || []).slice(0, 3).map(function (t) { return "<i>" + esc(t) + "</i>"; }).join("");
+        return '<div class="m-lcard has-cover m-rent-card" data-rent="' + i + '">' +
+          '<div class="m-lcover">' +
+          '<div class="m-lcover-ph"><span>🔑</span><i>暂无实拍</i></div>' +
+          (cover ? '<img loading="lazy" src="' + cover + '" alt="租房照片" onerror="this.remove()">' : "") +
+          "</div>" +
+          '<div class="m-lcard-main">' +
+          '<div class="m-lcard-top"><b>' + esc(x.community || x.title || "租房") + "</b>" +
+          '<span class="m-price rent">' + Math.round(Number(x.rent_month) || 0) + '<small> 元/月</small></span></div>' +
+          '<div class="m-lcard-sub">' + esc(facts) + "</div>" +
+          (tags ? '<div class="m-ltags">' + tags + "</div>" : "") +
+          '<div class="m-lcard-foot"><span>📍 ' + esc(x.district_text || "区域未知") +
+          (x.block ? " · " + esc(x.block) : "") + "</span><span>" + esc(x.source_platform || "") + "</span></div>" +
+          "</div></div>";
+      }
+
+      function paintRent(list, append) {
+        var box = $("mRentBody");
+        if (!box) return;
+        if (!append) box.innerHTML = "";
+        var oldMore = box.querySelector(".m-more-row");
+        if (oldMore) oldMore.remove();
+        var start = append ? box.querySelectorAll("[data-rent]").length : 0;
+        box.insertAdjacentHTML("beforeend", list.map(function (x, i) { return rentCard(x, start + i); }).join(""));
+        insertPromoCards(box);
+        if (rentState.total > rentState.offset + list.length) {
+          box.insertAdjacentHTML("beforeend",
+            '<div class="m-more-row"><button type="button" class="m-more" id="rentMore">加载更多（还有 ' +
+            (rentState.total - rentState.offset - list.length) + " 套）</button></div>");
+          var mb = document.getElementById("rentMore");
+          if (mb) mb.onclick = function () { rentState.offset += 20; loadRent(false); };
+        } else if (list.length) {
+          box.insertAdjacentHTML("beforeend", '<div class="m-more-row m-more-end">已经到底了 · 共 ' + rentState.total + " 套</div>");
+        }
+      }
+
+      function loadRent(reset) {
+        var box = $("mRentBody");
+        if (!box) return;
+        if (reset) { rentState.offset = 0; box.innerHTML = '<div class="m-skel tall"></div><div class="m-skel"></div><div class="m-skel"></div>'; }
+        rentState.loading = true;
+        fetch(rentQuery()).then(function (r) { return r.json(); }).then(function (j) {
+          rentState.loading = false;
+          if (!j || !j.ok) throw new Error(j && j.detail || "租房接口没通");
+          rentState.total = Number(j.total) || 0;
+          rentState.items = reset ? j.items || [] : rentState.items.concat(j.items || []);
+          var cnt = $("mSegRentCount");
+          if (cnt) cnt.textContent = rentState.total + " 套";
+          if (listSeg === "rent" && $("mListSub")) {
+            $("mListSub").textContent = "共 " + rentState.total + " 套租房 · 租金为月租（元/月）";
+          }
+          if (reset && !rentState.total) {
+            box.innerHTML = '<div class="m-empty">🔑 当前条件下没有租房<br><span style="font-size:12px;">把区域或租金放宽一点试试。</span></div>';
+            return;
+          }
+          paintRent(j.items || [], !reset);
+        }).catch(function (e) {
+          rentState.loading = false;
+          if (box) box.innerHTML = '<div class="m-empty">租房接口没通<br><span style="font-size:12px;">' + esc(e.message || "网络") + "</span></div>";
+        });
+      }
+
+      function openRentDetail(x) {
+        if (!x) return;
+        closeOtherViews("listing");
+        var cover = (x.image_key && window.JWAssets && window.JWAssets.rent)
+          ? window.JWAssets.rent(x.rent_id) : "";
+        var tags = (x.tags || []).map(function (t) { return '<span class="up-tag">' + esc(t) + "</span>"; }).join("");
+        var body = document.getElementById("lpBody");
+        var page = document.getElementById("listingPage");
+        var title = document.getElementById("lpTitle");
+        if (title) title.textContent = (x.community || "租房") + " · 租房";
+        body.innerHTML =
+          detailPromoHtml({ id: x.id, rent_id: x.rent_id }, "top") +
+          '<div class="lp-price"><b>' + Math.round(x.rent_month) + '</b><span> 元/月 · ' +
+          esc(x.rent_type || "") + " · " + (x.area_sqm ? Number(x.area_sqm).toFixed(0) + " ㎡" : "面积未知") +
+          "</span></div>" +
+          '<div class="up-tags">' + tags + "</div>" +
+          (cover ? '<div class="up-plan-img" style="margin-top:10px;"><img src="' + cover + '" alt="租房照片" onerror="this.parentNode.remove()"></div>' : "") +
+          '<div class="lp-facts">' +
+          '<div><div class="k">户型</div><div class="v">' + (x.bedrooms ? x.bedrooms + " 室" + (x.living_rooms ? x.living_rooms + " 厅" : "") : "—") + "</div></div>" +
+          '<div><div class="k">面积</div><div class="v">' + (x.area_sqm ? x.area_sqm + " ㎡" : "—") + "</div></div>" +
+          '<div><div class="k">朝向</div><div class="v">' + esc(x.orientation || "—") + "</div></div>" +
+          '<div><div class="k">楼层</div><div class="v">' + esc(x.floor_info || "—") + "</div></div>" +
+          '<div><div class="k">区域</div><div class="v">' + esc(x.district_text || "—") + "</div></div>" +
+          '<div><div class="k">方式</div><div class="v">' + esc(x.rent_type || "—") + "</div></div>" +
+          "</div>" +
+          (x.title ? '<div class="lp-sec">房源描述</div><div class="lp-desc">' + esc(x.title) + "</div>" : "") +
+          (x.facilities ? '<div class="lp-sec">配套</div><div class="lp-note">' + esc(x.facilities) + "</div>" : "") +
+          (x.commute ? '<div class="lp-sec">通勤</div><div class="lp-note">' + esc(x.commute) + "</div>" : "") +
+          '<div class="lp-note">来源：' + esc(x.source_platform || "") + "（本地保存页）。这套租房没有坐标，地图和按工作地点算的通勤评分暂时用不了。</div>" +
+          detailPromoHtml({ id: x.id, rent_id: x.rent_id }, "bottom") +
+          '<div class="lp-end-gap"></div>';
+        var foot = document.getElementById("lpFoot");
+        if (foot) {
+          foot.innerHTML = '<div class="lp-actions">' +
+            '<button type="button" class="lp-btn" id="rentClose">关闭</button>' +
+            '<button type="button" class="lp-btn primary" id="rentUse">用这个租金推演</button></div>';
+          var c = document.getElementById("rentClose");
+          if (c) c.onclick = function () { closeListingPage(); };
+          var u = document.getElementById("rentUse");
+          if (u) u.onclick = function () {
+            var rb = document.getElementById("rentBase");
+            if (rb) { rb.value = Math.round(x.rent_month); rb.dispatchEvent(new Event("input", { bubbles: true })); }
+            closeListingPage();
+            setTab("sim"); setScreen("params");
+            if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("已把月租填进推演：" + Math.round(x.rent_month) + " 元");
+          };
+        }
+        if (page) page.classList.add("on");
+        document.body.classList.add("listing-open");
+        body.scrollTop = 0;
+        body.querySelectorAll("[data-promo-detail]").forEach(function (b) {
+          b.onclick = function () {
+            closeListingPage(); setTab("sim"); setScreen("params");
+          };
+        });
+      }
+
+      function openRentFilter(kind) {
+        var ui = window.JWUI;
+        if (!ui) return;
+        var title = kind === "district" ? "区域" : kind === "rent" ? "租金" : kind === "rooms" ? "户型" : kind === "type" ? "方式" : "排序";
+        var opts = [];
+        var cur = "";
+        if (kind === "district") {
+          cur = rentState.district;
+          opts = [{ v: "", l: "不限" }].concat((rentFacetsCache && rentFacetsCache.districts || []).map(function (d) {
+            return { v: d.name, l: d.name + "（" + d.n + "）" };
+          }));
+        } else if (kind === "rent") {
+          cur = rentState.min + "-" + rentState.max;
+          opts = RENT_BANDS.map(function (b) { return { v: b.min + "-" + b.max, l: b.label }; });
+        } else if (kind === "rooms") {
+          cur = rentState.rooms;
+          opts = [{ v: "", l: "不限" }, { v: "1", l: "1 室" }, { v: "2", l: "2 室" }, { v: "3", l: "3 室" }, { v: "4", l: "4 室+" }];
+        } else if (kind === "type") {
+          cur = rentState.type;
+          opts = [{ v: "", l: "不限" }].concat((rentFacetsCache && rentFacetsCache.rent_types || []).map(function (t) {
+            return { v: t.name, l: t.name + "（" + t.n + "）" };
+          }));
+        } else {
+          cur = rentState.sort;
+          opts = [{ v: "default", l: "最新" }, { v: "priceAsc", l: "租金从低到高" }, { v: "priceDesc", l: "租金从高到低" }, { v: "areaDesc", l: "面积从大到小" }];
+        }
+        ui.show("<h3>" + title + "</h3><p class=\"m-sub\">选完立即生效。</p><div class=\"lf-grid\">" +
+          opts.map(function (o) {
+            return '<button type="button" class="lf-chip' + (String(o.v) === String(cur) ? " on" : "") +
+              '" data-rv="' + esc(o.v) + '">' + esc(o.l) + "</button>";
+          }).join("") + "</div>");
+        document.querySelectorAll("#jwModal [data-rv]").forEach(function (b) {
+          b.onclick = function () {
+            var v = b.getAttribute("data-rv");
+            if (kind === "district") rentState.district = v;
+            else if (kind === "rent") { var p = v.split("-"); rentState.min = Number(p[0]) || 0; rentState.max = Number(p[1]) || 0; }
+            else if (kind === "rooms") rentState.rooms = v;
+            else if (kind === "type") rentState.type = v;
+            else rentState.sort = v;
+            ui.close();
+            loadRent(true);
+            paintRentFilterLabels();
+          };
+        });
+      }
+
+      function paintRentFilterLabels() {
+        var d = $("rfDistrict"), r = $("rfRent"), ro = $("rfRooms"), t = $("rfType"), s = $("rfSort");
+        if (d) d.textContent = rentState.district || "区域";
+        if (r) {
+          var b = RENT_BANDS.find(function (x) { return x.min === rentState.min && x.max === rentState.max; });
+          r.textContent = (b && b.label !== "不限") ? b.label : "租金";
+        }
+        if (ro) ro.textContent = rentState.rooms ? rentState.rooms + " 室" : "户型";
+        if (t) t.textContent = rentState.type || "方式";
+        if (s) s.textContent = rentState.sort === "priceAsc" ? "租金↑" : rentState.sort === "priceDesc" ? "租金↓" : rentState.sort === "areaDesc" ? "面积↓" : "排序";
+      }
+
+      function bindRent() {
+        var bar = $("mRentBar");
+        if (bar) bar.addEventListener("click", function (e) {
+          var b = e.target.closest ? e.target.closest("[data-rf]") : null;
+          if (b) openRentFilter(b.getAttribute("data-rf"));
+        });
+        var body = $("mRentBody");
+        if (body) body.addEventListener("click", function (e) {
+          var card = e.target.closest ? e.target.closest("[data-rent]") : null;
+          if (!card) return;
+          var it = rentState.items[Number(card.getAttribute("data-rent"))];
+          if (it) openRentDetail(it);
+        });
+        fetch(((window.HousingApp || {}).apiHost || "") + "/api/rent/facets?city_code=450100")
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.ok) rentFacetsCache = j.data; })
+          .catch(function () { });
+      }
+      bindRent();
+
       /* ---------- 二手 / 新房 分段开关 ---------- */
       let listSeg = "used";
 
       function setListSeg(s) {
-        listSeg = s === "new" ? "new" : "used";
+        listSeg = (s === "new" || s === "rent") ? s : "used";
         document.querySelectorAll("#mListSeg [data-seg]").forEach((b) => {
           b.classList.toggle("on", b.getAttribute("data-seg") === listSeg);
         });
-        const pu = $("mPaneUsed"), pn = $("mPaneNew");
+        const pu = $("mPaneUsed"), pn = $("mPaneNew"), pr = $("mPaneRent");
         if (pu) pu.style.display = listSeg === "used" ? "" : "none";
         if (pn) pn.style.display = listSeg === "new" ? "" : "none";
+        if (pr) pr.style.display = listSeg === "rent" ? "" : "none";
+        const lfBar = $("mListFilter");
+        if (lfBar) lfBar.style.display = listSeg === "rent" ? "none" : "";
+        const rb = $("mRentBar");
+        if (rb) rb.style.display = listSeg === "rent" ? "flex" : "none";
         if (listSeg === "new") paintNewhome();
+        else if (listSeg === "rent") loadRent(true);
         else $("mListSub").textContent = usedSubText;
       }
 
@@ -3049,6 +3408,14 @@
             setTimeout(function () { if (window.JWMe) window.JWMe.openStat("favs"); }, 350);
           }
         });
+        var rz = $("rentZeroBtn");
+        if (rz) rz.onclick = function () {
+          var el = $("rentBase");
+          if (el) { el.value = 0; el.dispatchEvent(new Event("input", { bubbles: true })); }
+          if (window.HousingApp && window.HousingApp.toast) {
+            window.HousingApp.toast("已设为：自有住房，不租房");
+          }
+        };
         var hb = $("homeSimBanner");
         if (hb) hb.onclick = function () {
           setTab("sim");

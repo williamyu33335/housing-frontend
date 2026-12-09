@@ -1267,3 +1267,143 @@ html[data-theme="light"] .timemachine-card b { color: #4c1d95; }
 @media (prefers-reduced-motion: reduce) {
   .promo-card { animation: none; }
 }
+
+/* ================= 推演引导：5 色轮换 + 详情页上下卡 ================= */
+.rent-zero {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgba(var(--rgb-accent), .45);
+  background: rgba(var(--rgb-accent), .06);
+  color: var(--c-accent);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.promo-c0 { background: linear-gradient(135deg, #b45309 0%, #ea580c 100%) !important; }
+.promo-c1 { background: linear-gradient(135deg, #be123c 0%, #dc2626 100%) !important; }
+.promo-c2 { background: linear-gradient(135deg, #0f9b8e 0%, #2b8cc8 100%) !important; }
+.promo-c3 { background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 100%) !important; }
+.promo-c4 { background: linear-gradient(135deg, #0369a1 0%, #2563eb 100%) !important; }
+
+.lp-promo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(30, 80, 140, .22);
+}
+.lp-promo-ic {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: rgba(255, 255, 255, .18);
+}
+.lp-promo-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lp-promo-copy b { font-size: 13px; line-height: 1.4; }
+.lp-promo-copy small { font-size: 11px; opacity: .9; line-height: 1.45; }
+.lp-promo-go {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .2);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lpc0 { background: linear-gradient(135deg, #b45309, #ea580c); }
+.lpc1 { background: linear-gradient(135deg, #be123c, #dc2626); }
+.lpc2 { background: linear-gradient(135deg, #0f9b8e, #2b8cc8); }
+.lpc3 { background: linear-gradient(135deg, #6d28d9, #4f46e5); }
+.lpc4 { background: linear-gradient(135deg, #0369a1, #2563eb); }
+
+/* ================= 租房（V17） ================= */
+.m-rentbar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+  scrollbar-width: none;
+}
+.m-rentbar::-webkit-scrollbar { display: none; }
+.m-rentbar button {
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--rgb-line), .22);
+  background: var(--c-card);
+  color: var(--c-t2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+html[data-theme="light"] .m-rentbar button {
+  background: #fff;
+  border-color: rgba(15, 23, 42, .08);
+}
+.m-price.rent { color: #e11d48; font-size: 16px; }
+.m-price.rent small { font-size: 10.5px; color: var(--c-t3); font-weight: 600; }
+
+
+/* 三段式（二手/新房/租房）：只留名称，数量放副标题，避免挤成两行 */
+.m-seg .seg-count { display: none; }
+.m-seg button { font-size: 13px; padding: 9px 6px; }
+
+
+/* ================= V18 推荐分层 ================= */
+.tier-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--rgb-line), .16);
+  background: rgba(var(--rgb-line), .06);
+}
+.tier-head b { font-size: 13.5px; color: var(--c-t1); }
+.tier-head span { font-size: 11.5px; color: var(--c-t3); }
+.tier-Top0 { border-color: rgba(16, 185, 129, .35); background: rgba(16, 185, 129, .08); }
+.tier-Top0 b { color: #047857; }
+.tier-Top1 { border-color: rgba(59, 130, 246, .3); background: rgba(59, 130, 246, .07); }
+.tier-Top1 b { color: #1d4ed8; }
+.tier-Top2 { border-color: rgba(245, 158, 11, .3); background: rgba(245, 158, 11, .07); }
+.tier-Top2 b { color: #b45309; }
+html[data-theme="dark"] .tier-Top0 b,
+html[data-theme="ink"] .tier-Top0 b { color: #6ee7b7; }
+html[data-theme="dark"] .tier-Top1 b,
+html[data-theme="ink"] .tier-Top1 b { color: #93c5fd; }
+html[data-theme="dark"] .tier-Top2 b,
+html[data-theme="ink"] .tier-Top2 b { color: #fcd34d; }
+
+.m-rec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--c-t3);
+}
+.m-rec-stars { color: #f59e0b; letter-spacing: 1px; }
+.m-rec-score { color: var(--c-t2); font-weight: 700; }
+
+
+/* 筛选条 7 个按钮：允许横向滚动，不换行 */
+.m-filterbar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+.m-filterbar::-webkit-scrollbar { display: none; }
+.m-filterbar button { flex: 0 0 auto; }
+

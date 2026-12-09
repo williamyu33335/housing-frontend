@@ -404,7 +404,7 @@
         <span class="section-title">四、 城市与通勤：你在哪座城市，买的是哪种人生</span>
         这套方案落在 <b>${escapeHtml(sp.city_name)} · ${escapeHtml(sp.tier_label)}</b>，${escapeHtml(sp.family_label)}。按片区 ${formatNum(sp.district_price_sqm, 0)} 元/㎡ 折算，${houseTotalWan} 万只能买到 <b>${sp.own_area_sqm} ㎡</b>，人均 <b>${sp.area_per_person} ㎡</b>。${areaVerdict}<br>
         你的税后收入，是本地平均薪资（${formatNum(sp.city_avg_salary, 0)} 元/月）的 <b>${sp.rel_income} 倍</b>。这个倍数决定了你在这座城市里，到底是“被平均”，还是“有余裕”。${cityVerdict}<br>
-        ${commuteVerdict} 按当地时薪折算，买房后每天往返 ${sp.commute.own_min * 2} 分钟（单程 ${sp.commute.own_min} 分钟），每月相当于隐性支付 <b>${formatNum(sp.commute.time_cost_month, 0)} 元</b>——它不会出现在工资条上，但它真实地吃掉你的人生。通勤分是 <b>${sp.commute.own_score} 分</b>（租房期 ${sp.commute.rent_score} 分 / 买房后 ${sp.commute.own_score} 分）——它只作参考，不进"时间效率"（那个算的是租 + 贷要多少年）。<br>
+        ${commuteVerdict} 按当地时薪折算，买房后每天往返 ${sp.commute.own_min * 2} 分钟（单程 ${sp.commute.own_min} 分钟），每月相当于隐性支付 <b>${formatNum(sp.commute.time_cost_month, 0)} 元</b>——它不会出现在工资条上，但它真实地吃掉你的人生。通勤分是 <b>${sp.commute.own_score} 分</b>（租房期 ${sp.commute.rent_score} 分 / 买房后 ${sp.commute.own_score} 分）。<b>通勤效率</b>单独算：<b>${topItem.commute_efficiency != null ? topItem.commute_efficiency : "--"} 分</b>（按租房/买房月份加权），和"时间效率（租 + 贷要多少年）"彻底分开。<br>
         最后是那个最容易被忽略的真相：30 年后你手里的 ${asset} 万，是名义资产；按 30 年通胀系数 ${sp.inflation_factor_30y}× 折算，按今天物价只剩 <b>${realAssetWan !== null ? formatNum(realAssetWan, 2) : "--"} 万元</b>。这正是我们反复拒绝“画大饼”的原因——数字会膨胀，人生不会。
         ${(res.market && res.market.house_price_growth_pct > 0 && topItem.purchase_price_wan)
             ? `<br>房价按每年 <b>${res.market.house_price_growth_pct}%</b> 增长：你在租 ${rentYears} 年后买入时，总价已变成 <b>${formatNum(topItem.purchase_price_wan, 1)} 万</b>，首付与贷款都按这个价格重算。`

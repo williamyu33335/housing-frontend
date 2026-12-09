@@ -62,6 +62,7 @@
     { v: "old", t: "2022 年及以前", lo: 0, hi: 2023 }
   ];
   const SORT = [
+    { v: "recommend", t: "推荐优先" },
     { v: "default", t: "默认排序" },
     { v: "priceAsc", t: "总价从低到高" },
     { v: "priceDesc", t: "总价从高到低" },
@@ -209,6 +210,18 @@
       sort: st.sort || "default",
       q: st.q || ""
     };
+    // V18：通勤起点 + 预算匹配度（推荐排序用）
+    if (st.work && st.work.lat && st.work.lng) {
+      out.work_lat = st.work.lat;
+      out.work_lng = st.work.lng;
+    }
+    var budget = 0;
+    if (st.priceMax !== "" && st.priceMax != null && st.priceMode !== "unit") budget = Number(st.priceMax);
+    else if (st.priceMode !== "unit") {
+      const b = bandOf(PRICE_TOTAL, st.priceBand);
+      if (b && isFinite(b.hi) && b.hi < 1e9) budget = b.hi;
+    }
+    if (budget > 0) out.budget_wan = budget;
     const mode = st.priceMode === "unit" ? "unit" : "total";
     const hasCustom = (st.priceMin !== "" && st.priceMin != null) || (st.priceMax !== "" && st.priceMax != null);
     let lo = null, hi = null;

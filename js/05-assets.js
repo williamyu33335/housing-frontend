@@ -40,6 +40,12 @@
       return b ? b + "/project/" + loupanId + "_p" + i + ".jpg"
                : "projects_upload/" + loupanId + "_p" + i + ".jpg";
     },
+    // 租房封面
+    rent: function (rentId) {
+      if (!rentId) return "";
+      var b = base();
+      return b ? b + "/rent/" + rentId + ".jpg" : "rent_upload/" + rentId + ".jpg";
+    },
     // 户型轮廓图
     plan: function (key) {
       if (!key) return "";
