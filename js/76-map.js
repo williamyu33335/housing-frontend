@@ -159,7 +159,10 @@
     }
 
     var search = $("mCitySearch");
-    if (search) search.addEventListener("input", function (e) { renderCityList(e.target.value); });
+    if (search) {
+      if (window.JWSearch) window.JWSearch.bind(search, function () { renderCityList(search.value); }, { delay: 120 });
+      else search.addEventListener("input", function (e) { renderCityList(e.target.value); });
+    }
 
     var list = $("mCityList");
     if (list) {

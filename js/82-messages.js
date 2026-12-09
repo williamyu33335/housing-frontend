@@ -254,11 +254,14 @@
         if (my === seq) list.innerHTML = '<div class="usr-empty">搜索失败，检查网络</div>';
       });
     };
-    input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
-    input.onkeydown = function (e) {
-      if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
-    };
-    input.addEventListener("search", function () { clearTimeout(timer); run(); });
+    if (window.JWSearch) {
+      window.JWSearch.bind(input, run, { delay: 260, blur: true });
+    } else {
+      input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+      input.onkeydown = function (e) {
+        if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
+      };
+    }
     run();
   }
 
@@ -412,11 +415,14 @@
           if (my === seq) list.innerHTML = '<div class="usr-empty">搜索失败，检查网络</div>';
         });
       };
-      input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
-      input.onkeydown = function (e) {
-        if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
-      };
-      input.addEventListener("search", function () { clearTimeout(timer); run(); });
+      if (window.JWSearch) {
+        window.JWSearch.bind(input, run, { delay: 260, blur: true });
+      } else {
+        input.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 260); };
+        input.onkeydown = function (e) {
+          if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); run(); }
+        };
+      }
       run();
       setTimeout(function () { input.focus(); }, 200);
     });
@@ -1215,13 +1221,17 @@
       }).catch(function (e) { saveNotice.disabled = false; toast((e && e.message) || "保存失败"); });
     };
     var search = $("grpSearch");
-    if (search) search.oninput = function () {
-      var kw = (search.value || "").trim().toLowerCase();
-      document.querySelectorAll("#grpList .grp-member").forEach(function (row) {
-        var hit = !kw || (row.textContent || "").toLowerCase().indexOf(kw) >= 0;
-        row.style.display = hit ? "" : "none";
-      });
-    };
+    if (search) {
+      var runGrpFilter = function () {
+        var kw = (search.value || "").trim().toLowerCase();
+        document.querySelectorAll("#grpList .grp-member").forEach(function (row) {
+          var hit = !kw || (row.textContent || "").toLowerCase().indexOf(kw) >= 0;
+          row.style.display = hit ? "" : "none";
+        });
+      };
+      if (window.JWSearch) window.JWSearch.bind(search, runGrpFilter, { delay: 0 });
+      else search.oninput = runGrpFilter;
+    }
     var reqBtn2 = $("grpReqBtn");
     if (reqBtn2) reqBtn2.onclick = openJoinRequests;
     if (isOwner) {

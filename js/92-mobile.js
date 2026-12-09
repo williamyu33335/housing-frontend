@@ -2401,7 +2401,6 @@
       (function bindListSearch() {
         const inp = $("mListSearch");
         if (!inp) return;
-        let t = null;
         const apply = function () {
           const q = (inp.value || "").trim();
           if (listSeg === "rent") {
@@ -2413,23 +2412,18 @@
           refreshList();
           paintNewhome();
         };
-        inp.addEventListener("input", function () {
-          clearTimeout(t);
-          t = setTimeout(apply, 220);
-        });
-        // 回车 = 立即搜；输入法确认/原生搜索事件也走这里
-        inp.addEventListener("keydown", function (e) {
-          if (e.key === "Enter") {
-            e.preventDefault();
+        if (window.JWSearch) {
+          window.JWSearch.bind(inp, apply, { delay: 220, blur: true });
+        } else {
+          let t = null;
+          inp.addEventListener("input", function () {
             clearTimeout(t);
-            apply();
-            inp.blur();
-          }
-        });
-        inp.addEventListener("search", function () {
-          clearTimeout(t);
-          apply();
-        });
+            t = setTimeout(apply, 220);
+          });
+          inp.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); apply(); inp.blur(); }
+          });
+        }
       })();
 
       function filterUsed(x) {
