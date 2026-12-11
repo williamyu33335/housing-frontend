@@ -2717,7 +2717,11 @@
         // 两个页签共用一行副标题：只有当前在看「新房」时才由这里改，否则会把二手房那行覆盖掉
         if (listSeg === "new") $("mListSub").textContent = "共 " + hits.length + " 个在售楼盘 · 参考价（不是成交价）";
         // V21：推荐排序也覆盖新房（用预算 + 通勤；新房暂无 POI 评分，标"参考"）
-        if (lf.sort === "recommend" && lf.work && hits.length) {
+        if (lf.sort === "recommend" && hits.length) {
+          const city = (window.HousingApp || {}).currentCity || {};
+          const work = lf.work || (city.lat && city.lng
+            ? { name: city.name || "市中心", lat: city.lat, lng: city.lng } : null);
+          if (work && !lf.work) lf.work = work;
           const budget = Number(lf.budgetWan) || 0;
           hits.forEach(function (p) {
             const tt = projectTotal(p);
@@ -2725,8 +2729,8 @@
             const budgetScore = budget > 0 && total > 0
               ? Math.max(0, 100 - Math.abs(total - budget) / budget * 100) : 60;
             let commute = 55;
-            if (p.lat && p.lng) {
-              const km = rentKm(lf.work, { lat: p.lat, lng: p.lng });
+            if (work && p.lat && p.lng) {
+              const km = rentKm(work, { lat: p.lat, lng: p.lng });
               if (km != null) commute = Math.max(0, 100 - km * 2.2);
             }
             p.__rec = Math.round((0.60 * budgetScore + 0.40 * commute) * 10) / 10;
@@ -2778,7 +2782,8 @@
               (p.property_type === "别墅" ? " · 别墅" : "") + "</span>" +
               "<span>" + ((p.huxing || []).length ? (p.huxing || []).length + " 个户型" : (p.open_date || "在售")) + "</span></div>" +
               (p.__rec != null
-                ? '<div class="m-rec"><span class="m-rec-score">推荐指数 ' + p.__rec + "（新房参考）</span></div>"
+                ? '<div class="m-rec"><span class="m-rec-obj">评分 --（新房未接 POI）</span>' +
+                  '<span class="m-rec-score">推荐指数 ' + p.__rec + "</span></div>"
                 : "") +
               "</div></div>";
           }).join("") +
@@ -3023,7 +3028,7 @@
             box.innerHTML = '<div class="m-empty">🔑 当前条件下没有租房<br><span style="font-size:12px;">把区域或租金放宽一点试试。</span></div>';
             return;
           }
-          paintRent(j.items || [], !reset);
+          paintRent(incoming, !reset);
         }).catch(function (e) {
           rentState.loading = false;
           if (box) box.innerHTML = '<div class="m-empty">租房接口没通<br><span style="font-size:12px;">' + esc(e.message || "网络") + "</span></div>";

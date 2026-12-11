@@ -1555,3 +1555,15 @@ body[data-mtab="sim"][data-mscreen="result"] #rightPanel .panel-head {
   font-weight: 900 !important;
   letter-spacing: .2px;
 }
+
+/* V21.2 参数页安全区：和「我的」页一样，top=0、内容顶部让出 safe-area */
+body[data-mtab="sim"][data-mscreen="params"] #leftPanel,
+body[data-mtab="sim"][data-mscreen="result"] #rightPanel {
+  top: 0 !important;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+}
+body[data-mtab="sim"][data-mscreen="params"] #leftPanel .panel-head,
+body[data-mtab="sim"][data-mscreen="result"] #rightPanel .panel-head {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
