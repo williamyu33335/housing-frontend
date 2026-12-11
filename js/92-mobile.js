@@ -498,6 +498,9 @@
           '<button class="m-btn" data-mact="go-match">根据目前情况，查看最推荐的房子 →</button>' +
           "</div>" +
           '<div class="m-actions">' +
+          '<button class="m-btn m-btn-rent" data-mact="go-rent">根据目前情况，查看最推荐租的房子 →</button>' +
+          "</div>" +
+          '<div class="m-actions">' +
           '<button class="m-btn plain" data-mact="compare">逐项对比</button>' +
           '<button class="m-btn plain" data-mact="params">改参数</button>' +
           "</div>" +
@@ -2871,8 +2874,8 @@
         if (rentState.type) p.set("rent_type", rentState.type);
         if (rentState.q) p.set("q", rentState.q);
         p.set("sort", rentState.sort);
-        p.set("limit", "20");
-        p.set("offset", rentState.offset);
+        p.set("limit", rentState.rec ? "60" : "20");
+        p.set("offset", rentState.rec ? "0" : rentState.offset);
         Object.keys(extra || {}).forEach(function (k) { p.set(k, extra[k]); });
         return (ha.apiHost || "") + "/api/rent/listings?" + p.toString();
       }
@@ -2975,7 +2978,7 @@
         window.__lastRentTier = lastTier;
         box.insertAdjacentHTML("beforeend", html);
         insertPromoCards(box, "rent");
-        if (rentState.total > rentState.offset + list.length) {
+        if (!rentState.rec && rentState.total > rentState.offset + list.length) {
           box.insertAdjacentHTML("beforeend",
             '<div class="m-more-row"><button type="button" class="m-more" id="rentMore">加载更多（还有 ' +
             (rentState.total - rentState.offset - list.length) + " 套）</button></div>");
@@ -2999,6 +3002,7 @@
           if (rentState.rec) {
             incoming = incoming.map(rentScore).sort(function (a, b) { return b.rec_index - a.rec_index; });
             var n2 = incoming.length || 1;
+            rentState.total = incoming.length;
             incoming.forEach(function (x, i) {
               var pct = i / n2;
               var tier = 5;
@@ -3107,6 +3111,7 @@
         rentState.rooms = ($("rspRooms") || {}).value || "";
         rentState.maxCommute = Number(($("rspCommute") || {}).value) || 0;
         rentState.type = ($("rspType") || {}).value || "";
+        rentState.sort = "recommend";
         rentState.district = "";
         rentState.q = "";
         rentState.rec = true;
@@ -3115,7 +3120,8 @@
         loadRent(true);
         if ($("mListSub")) {
           $("mListSub").textContent = "按 " + (budget || "不限") + " 元/月 · " +
-            (rentState.area || "") + "㎡ · " + (rentState.rooms ? rentState.rooms + " 室" : "户型不限");
+            (rentState.area || "") + "㎡ · " + (rentState.rooms ? rentState.rooms + " 室" : "户型不限") +
+            " · 已按推荐指数排好前 60 套";
         }
         if (window.HousingApp && window.HousingApp.toast) {
           window.HousingApp.toast(income > 0
@@ -3218,7 +3224,8 @@
                 options: [{ v: "", t: "不限" }, { v: "整租", t: "整租" }, { v: "合租", t: "合租" },
                           { v: "独栋公寓", t: "独栋公寓" }] },
               { type: "chips", key: "rSort", label: "排序", multi: false,
-                options: [{ v: "default", t: "最新" }, { v: "priceAsc", t: "租金从低到高" },
+                options: [{ v: "default", t: "最新" }, { v: "recommend", t: "推荐优先" },
+                          { v: "priceAsc", t: "租金从低到高" },
                           { v: "priceDesc", t: "租金从高到低" }, { v: "areaDesc", t: "面积从大到小" }] }
             ];
           },
@@ -3232,6 +3239,15 @@
             rentState.rooms = c.rRooms || "";
             rentState.type = c.rType || "";
             rentState.sort = c.rSort || "default";
+            if (rentState.sort === "recommend") {
+              rentState.rec = true;
+              if (!rentState.work) {
+                var city = (window.HousingApp || {}).currentCity || {};
+                rentState.work = { name: city.name || "市中心", lat: city.lat, lng: city.lng };
+              }
+            } else {
+              rentState.rec = false;
+            }
             loadRent(true);
             paintRentFilterLabels();
           }
@@ -3247,7 +3263,7 @@
         }
         if (ro) ro.textContent = rentState.rooms ? rentState.rooms + " 室" : "户型";
         if (t) t.textContent = rentState.type || "方式";
-        if (s) s.textContent = rentState.sort === "priceAsc" ? "租金↑" : rentState.sort === "priceDesc" ? "租金↓" : rentState.sort === "areaDesc" ? "面积↓" : "排序";
+        if (s) s.textContent = rentState.rec ? "推荐优先" : rentState.sort === "priceAsc" ? "租金↑" : rentState.sort === "priceDesc" ? "租金↓" : rentState.sort === "areaDesc" ? "面积↓" : "排序";
       }
 
       function bindRent() {
@@ -3527,6 +3543,7 @@
           }
           else if (act === "go-sim") { setTab("sim"); setScreen("params"); }
           else if (act === "go-match") { openMatchIfReady(); }
+          else if (act === "go-rent") { openRentSim(); }
           else if (act === "go-map") { setTab("map"); }
           else if (act === "go-list") { setTab("list"); }
           else if (act === "go-collect") {

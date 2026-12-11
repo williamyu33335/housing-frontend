@@ -1535,3 +1535,23 @@ body[data-mtab="sim"][data-mscreen="result"] #rightPanel .panel-head {
 .mf-buy { background: #2563eb !important; border-color: #2563eb !important; color: #fff !important; }
 .mf-rent { background: #0f9b8e !important; border-color: #0f9b8e !important; color: #fff !important; }
 .m-rec-obj { color: var(--c-t3); font-weight: 600; }
+
+/* 结果页租房入口：和买房明确两种颜色 */
+.m-btn-rent {
+  background: #0f9b8e !important;
+  border-color: #0f9b8e !important;
+  color: #fff !important;
+}
+
+/* 推演卡“免费”说明：必须显眼 */
+.promo-free {
+  display: inline-block !important;
+  margin-top: 6px !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  background: rgba(0, 0, 0, .22) !important;
+  color: #fde047 !important;
+  font-size: 12.5px !important;
+  font-weight: 900 !important;
+  letter-spacing: .2px;
+}
