@@ -2024,8 +2024,11 @@
                 "<span>" + esc(ag.company || "个人房源") +
                 (ag.service_areas && ag.service_areas.length ? " · " + esc(ag.service_areas.join("、")) : "") +
                 "</span></div></div>"
-              : '<div class="lp-note">这套是平台采集的公开挂牌信息，没有经纪人联系入口；价格与在售状态以实地为准。</div>';
+              : '<div class="lp-note">这套是平台采集的公开挂牌信息，没有专属经纪人。<br>' +
+                '<button type="button" class="lp-btn" id="lpContact" style="margin-top:8px;">💬 咨询平台顾问</button></div>';
           }
+          var contactBtn = document.getElementById("lpContact");
+          if (contactBtn) contactBtn.onclick = function () { contactAgent(x); };
           if (ag) {
             const slot = document.getElementById("lpContactSlot");
             if (slot && !document.getElementById("lpContact")) {
@@ -2114,46 +2117,32 @@
       }
 
       async function openMatchPanel() {
-        ensureOverlay();
-        // 记下"从哪来"：关闭匹配时回原处，而不是一律弹回结果页
-        if (!matchOrigin) matchOrigin = { tab: tab, screen: screen };
-        closeOtherViews("match");
-        const ov = document.getElementById("matchOverlay");
-        ov.classList.add("on");
-        setMatchCollapsed(false);          // 每次重新打开都展开
-        if (window.__setView) window.__setView("match");
-        panelShown = 7;
-
-        const ha = window.HousingApp || {};
-        const p = currentMatchParams();
-        const sub = document.getElementById("mpSub");
-        const grid = document.getElementById("mpGrid");
-        sub.textContent = "正在按你的条件找房…";
-        grid.innerHTML = "";
-
-        try {
-          const res = await fetch((ha.apiHost || "") + "/api/listings/match", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(p),
-            signal: (window.AbortSignal && AbortSignal.timeout) ? AbortSignal.timeout(30000) : undefined
-          });
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          const json = await res.json();
-          panelRows = (json.data || []).slice();
-          sortPanelRows();
-          const list = panelRows;
-          if (!list.length) {
-            sub.textContent = json.message || "这个预算下，库里没有对得上的房子。";
-            return;
+        // V19：不再弹"匹配小面板"，直接把房源页切成推荐模式：
+        // 用模拟参数里的预算 + 工作区算推荐分，房源页展示 Top0/1/2 + 星级。
+        closeMatchOverlay();
+        const budgetEl = $("houseTotalWan");
+        const budget = budgetEl ? Number(budgetEl.value) || 0 : 0;
+        let work = lf.work;
+        if (!work) {
+          const zone = (window.HousingApp || {}).currentZone;
+          if (zone && zone.lat && zone.lng) {
+            work = { name: zone.name || "当前片区", lat: zone.lat, lng: zone.lng };
           }
-          sub.textContent = "共 " + list.length + " 套对得上，先给你最合适的 " + Math.min(7, list.length) + " 套";
-          paintMatchPanel();
-        } catch (e) {
-          const sleepy = /abort|timeout|timed out|failed to fetch/i.test(String(e));
-          sub.textContent = sleepy
-            ? "后端在唤醒（约 20~30 秒），关掉再点一次入口就好。"
-            : "接口没通：" + String((e && e.message) || e);
+        }
+        if (!work) {
+          const city = (window.HousingApp || {}).currentCity;
+          if (city) work = { name: city.name || "市中心", lat: city.lat, lng: city.lng };
+        }
+        lf.work = work || null;
+        lf.budgetWan = budget > 0 ? budget : 0;
+        lf.sort = "recommend";
+        setListSeg("used");
+        setTab("list");
+        try { lfPaintLabels(); } catch (_) { }
+        refreshList();
+        if (budget > 0 && window.HousingApp && window.HousingApp.toast) {
+          window.HousingApp.toast("按 " + Math.round(budget) + " 万 · " +
+            (work ? work.name : "市中心") + " 给你排好了");
         }
       }
 
@@ -2496,14 +2485,18 @@
           "<em>免费推演，3 分钟出结果 →</em></div></button>";
       }
 
-      function insertPromoCards(box) {
+      function insertPromoCards(box, mode) {
         box.querySelectorAll(".promo-card").forEach(function (n) { n.remove(); });
         var cards = [].slice.call(box.querySelectorAll(".m-lcard"));
         cards.forEach(function (c, i) {
           if ((i + 1) % 4 === 0) c.insertAdjacentHTML("afterend", promoCardHtml(i));
         });
         box.querySelectorAll("[data-promo]").forEach(function (b) {
-          b.onclick = function () { setTab("sim"); setScreen("params"); };
+          b.onclick = function () {
+            if (mode === "rent") { openRentSim(); return; }
+            setTab("sim");
+            setScreen("params");
+          };
         });
       }
 
@@ -2816,7 +2809,8 @@
       /* ---------- 租房（V17） ---------- */
       var rentState = {
         district: "", min: 0, max: 0, rooms: "", type: "", sort: "default",
-        q: "", offset: 0, total: 0, items: [], loading: false
+        q: "", offset: 0, total: 0, items: [], loading: false,
+        work: null, budget: 0, rec: false
       };
       var rentFacetsCache = null;
       var RENT_BANDS = [
@@ -2847,6 +2841,43 @@
         return (ha.apiHost || "") + "/api/rent/listings?" + p.toString();
       }
 
+      function rentCenterOf(name, code) {
+        var cache = (window.__workDistricts || {})[code || "450100"] || [];
+        for (var i = 0; i < cache.length; i++) {
+          if (cache[i].name === name) return cache[i];
+        }
+        return null;
+      }
+
+      function rentKm(a, b) {
+        if (!a || !b || a.lat == null || b.lat == null) return null;
+        var R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180,
+          dLng = (b.lng - a.lng) * Math.PI / 180;
+        var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+      }
+
+      function rentScore(x) {
+        var budget = Number(rentState.budget) || 0;
+        var rent = Number(x.rent_month) || 0;
+        var budgetScore = budget > 0
+          ? Math.max(0, 100 - Math.abs(rent - budget) / budget * 100)
+          : 60;
+        var commuteScore = 55;
+        if (rentState.work) {
+          var c = rentCenterOf(x.district_text, x.city_code);
+          var km = c ? rentKm(rentState.work, c) : null;
+          if (km != null) commuteScore = Math.max(0, 100 - km * 2.2);
+        }
+        var score = 0.55 * budgetScore + 0.45 * commuteScore;
+        x.rec_score = Math.round(score * 10) / 10;
+        x.rec_stars = Math.round(Math.max(0, Math.min(5, score / 20)) * 10) / 10;
+        x.rec_tier = score >= 85 ? "Top0" : score >= 75 ? "Top1" : score >= 65 ? "Top2" : "Top3";
+        return x;
+      }
+
       function rentCard(x, i) {
         var cover = (x.image_key && window.JWAssets && window.JWAssets.rent)
           ? window.JWAssets.rent(x.rent_id) : "";
@@ -2870,6 +2901,12 @@
           (tags ? '<div class="m-ltags">' + tags + "</div>" : "") +
           '<div class="m-lcard-foot"><span>📍 ' + esc(x.district_text || "区域未知") +
           (x.block ? " · " + esc(x.block) : "") + "</span><span>" + esc(x.source_platform || "") + "</span></div>" +
+          (x.rec_score
+            ? '<div class="m-rec"><span class="m-rec-stars">' +
+              "★".repeat(Math.max(1, Math.round(Number(x.rec_stars) || 0))) +
+              "☆".repeat(Math.max(0, 5 - Math.round(Number(x.rec_stars) || 0))) +
+              '</span><span class="m-rec-score">推荐 ' + x.rec_score + " 分</span></div>"
+            : "") +
           "</div></div>";
       }
 
@@ -2880,8 +2917,18 @@
         var oldMore = box.querySelector(".m-more-row");
         if (oldMore) oldMore.remove();
         var start = append ? box.querySelectorAll("[data-rent]").length : 0;
-        box.insertAdjacentHTML("beforeend", list.map(function (x, i) { return rentCard(x, start + i); }).join(""));
-        insertPromoCards(box);
+        var html = "";
+        var lastTier = append ? (window.__lastRentTier || null) : null;
+        list.forEach(function (x, i) {
+          if (x.rec_tier && x.rec_tier !== lastTier) {
+            html += tierHeaderHtml(x.rec_tier);
+            lastTier = x.rec_tier;
+          }
+          html += rentCard(x, start + i);
+        });
+        window.__lastRentTier = lastTier;
+        box.insertAdjacentHTML("beforeend", html);
+        insertPromoCards(box, "rent");
         if (rentState.total > rentState.offset + list.length) {
           box.insertAdjacentHTML("beforeend",
             '<div class="m-more-row"><button type="button" class="m-more" id="rentMore">加载更多（还有 ' +
@@ -2902,7 +2949,11 @@
           rentState.loading = false;
           if (!j || !j.ok) throw new Error(j && j.detail || "租房接口没通");
           rentState.total = Number(j.total) || 0;
-          rentState.items = reset ? j.items || [] : rentState.items.concat(j.items || []);
+          var incoming = j.items || [];
+          if (rentState.rec) {
+            incoming = incoming.map(rentScore).sort(function (a, b) { return b.rec_score - a.rec_score; });
+          }
+          rentState.items = reset ? incoming : rentState.items.concat(incoming);
           var cnt = $("mSegRentCount");
           if (cnt) cnt.textContent = rentState.total + " 套";
           if (listSeg === "rent" && $("mListSub")) {
@@ -2917,6 +2968,80 @@
           rentState.loading = false;
           if (box) box.innerHTML = '<div class="m-empty">租房接口没通<br><span style="font-size:12px;">' + esc(e.message || "网络") + "</span></div>";
         });
+      }
+
+      function openRentSim(presetBudget) {
+        var ui = window.JWUI;
+        if (!ui) return;
+        var code = ((window.HousingApp || {}).currentCity || {}).code || "450100";
+        var cache = window.__workDistricts || (window.__workDistricts = {});
+        if (!cache[code]) {
+          fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/" + code + "/districts")
+            .then(function (r) { return r.json(); })
+            .then(function (j) { cache[code] = (j && j.data) || []; openRentSim(presetBudget); })
+            .catch(function () { cache[code] = []; openRentSim(presetBudget); });
+          return;
+        }
+        var ds = cache[code] || [];
+        var picked = rentState.work && rentState.work.name ? rentState.work.name : "";
+        var rooms = rentState.rooms || "";
+        var budget = presetBudget || rentState.budget || 2000;
+        ui.show(
+          "<h3>租房推演</h3><p class=\"m-sub\">先定工作地点和月租预算，我们给租房房源打分排序。</p>" +
+          '<div class="rs-block"><b>工作区域</b><div class="rs-chips" id="rsWork">' +
+          '<button type="button" class="rs-chip' + (picked ? "" : " on") + '" data-w="">不限</button>' +
+          ds.map(function (d) {
+            return '<button type="button" class="rs-chip' + (picked === d.name ? " on" : "") +
+              '" data-w="' + esc(d.name) + '" data-lat="' + d.lat + '" data-lng="' + d.lng + '">' +
+              esc(d.name) + "</button>";
+          }).join("") + "</div></div>" +
+          '<label class="jw-field">月租预算（元）<input type="number" id="rsBudget" min="0" step="100" value="' + budget + '"></label>' +
+          '<div class="rs-block"><b>户型</b><div class="rs-chips" id="rsRooms">' +
+          ["", "1", "2", "3"].map(function (r) {
+            return '<button type="button" class="rs-chip' + (String(rooms) === r ? " on" : "") +
+              '" data-r="' + r + '">' + (r ? r + " 室" : "不限") + "</button>";
+          }).join("") + "</div></div>" +
+          '<p class="m-note">评分 = 预算匹配 55% + 通勤 45%；通勤暂按“工作区中心 → 房源所在区中心”估算（租房暂无坐标）。</p>' +
+          '<div class="m-actions"><button type="button" class="m-btn" id="rsGo">查看推荐租房 →</button></div>'
+        );
+        var work = picked ? rentState.work : null;
+        document.querySelectorAll("#jwModal [data-w]").forEach(function (b) {
+          b.onclick = function () {
+            document.querySelectorAll("#jwModal [data-w]").forEach(function (x) { x.classList.remove("on"); });
+            b.classList.add("on");
+            if (!b.getAttribute("data-w")) { work = null; return; }
+            work = { name: b.getAttribute("data-w"),
+                     lat: Number(b.getAttribute("data-lat")),
+                     lng: Number(b.getAttribute("data-lng")) };
+          };
+        });
+        var pickedRooms = rooms;
+        document.querySelectorAll("#jwModal [data-r]").forEach(function (b) {
+          b.onclick = function () {
+            document.querySelectorAll("#jwModal [data-r]").forEach(function (x) { x.classList.remove("on"); });
+            b.classList.add("on");
+            pickedRooms = b.getAttribute("data-r");
+          };
+        });
+        var go = document.getElementById("rsGo");
+        if (!go) return;
+        go.onclick = function () {
+          var bi = document.getElementById("rsBudget");
+          rentState.work = work;
+          rentState.budget = bi ? Number(bi.value) || 0 : 0;
+          rentState.rooms = pickedRooms || "";
+          rentState.rec = true;
+          rentState.district = "";
+          rentState.type = "";
+          rentState.q = "";
+          ui.close();
+          setListSeg("rent");
+          loadRent(true);
+          if ($("mListSub")) {
+            $("mListSub").textContent = "按 " + (rentState.budget || "不限") + " 元/月 · " +
+              (work ? work.name : "不限区域") + " 推荐排序";
+          }
+        };
       }
 
       function openRentDetail(x) {
@@ -2959,20 +3084,15 @@
           if (c) c.onclick = function () { closeListingPage(); };
           var u = document.getElementById("rentUse");
           if (u) u.onclick = function () {
-            var rb = document.getElementById("rentBase");
-            if (rb) { rb.value = Math.round(x.rent_month); rb.dispatchEvent(new Event("input", { bubbles: true })); }
             closeListingPage();
-            setTab("sim"); setScreen("params");
-            if (window.HousingApp && window.HousingApp.toast) window.HousingApp.toast("已把月租填进推演：" + Math.round(x.rent_month) + " 元");
+            openRentSim(Math.round(x.rent_month));
           };
         }
         if (page) page.classList.add("on");
         document.body.classList.add("listing-open");
         body.scrollTop = 0;
         body.querySelectorAll("[data-promo-detail]").forEach(function (b) {
-          b.onclick = function () {
-            closeListingPage(); setTab("sim"); setScreen("params");
-          };
+          b.onclick = function () { closeListingPage(); openRentSim(); };
         });
       }
 
@@ -3040,6 +3160,8 @@
           var b = e.target.closest ? e.target.closest("[data-rf]") : null;
           if (b) openRentFilter(b.getAttribute("data-rf"));
         });
+        var simBtn = $("rentSimBtn");
+        if (simBtn) simBtn.onclick = function () { openRentSim(); };
         var body = $("mRentBody");
         if (body) body.addEventListener("click", function (e) {
           var card = e.target.closest ? e.target.closest("[data-rent]") : null;

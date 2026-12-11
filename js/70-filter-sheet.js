@@ -221,6 +221,7 @@
       const b = bandOf(PRICE_TOTAL, st.priceBand);
       if (b && isFinite(b.hi) && b.hi < 1e9) budget = b.hi;
     }
+    if (st.budgetWan > 0) budget = Number(st.budgetWan);
     if (budget > 0) out.budget_wan = budget;
     const mode = st.priceMode === "unit" ? "unit" : "total";
     const hasCustom = (st.priceMin !== "" && st.priceMin != null) || (st.priceMax !== "" && st.priceMax != null);

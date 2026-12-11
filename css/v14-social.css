@@ -1407,3 +1407,24 @@ html[data-theme="ink"] .tier-Top2 b { color: #fcd34d; }
 .m-filterbar::-webkit-scrollbar { display: none; }
 .m-filterbar button { flex: 0 0 auto; }
 
+
+/* ================= 租房推演 ================= */
+.rs-block { margin: 12px 0 6px; }
+.rs-block b { display: block; font-size: 12.5px; color: var(--c-t2); margin-bottom: 6px; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.rs-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--rgb-line), .24);
+  background: var(--c-card);
+  color: var(--c-t2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.rs-chip.on {
+  border-color: rgba(var(--rgb-accent), .6);
+  background: rgba(var(--rgb-accent), .14);
+  color: var(--c-accent);
+  font-weight: 700;
+}
