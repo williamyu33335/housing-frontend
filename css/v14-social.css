@@ -1428,3 +1428,78 @@ html[data-theme="ink"] .tier-Top2 b { color: #fcd34d; }
   color: var(--c-accent);
   font-weight: 700;
 }
+
+/* ================= V20 人生处境 + 租房参数 ================= */
+.life-pick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.life-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--rgb-line), .2);
+  background: var(--c-card);
+  color: var(--c-t2);
+  font-family: inherit;
+  cursor: pointer;
+}
+.life-btn b { font-size: 12.5px; }
+.life-btn small { font-size: 10.5px; color: var(--c-t3); }
+.life-btn.on {
+  border-color: rgba(var(--rgb-accent), .65);
+  background: rgba(var(--rgb-accent), .12);
+  color: var(--c-accent);
+}
+.life-btn.on small { color: var(--c-accent); opacity: .8; }
+
+#leftPanel.rent-only .type-switch,
+#leftPanel.rent-only .type-note,
+#leftPanel.rent-only .mode-switch,
+#leftPanel.rent-only .risk-switch,
+#leftPanel.rent-only .risk-note,
+#leftPanel.rent-only #squeezeWrap,
+#leftPanel.rent-only .config-group,
+#leftPanel.rent-only #runBtn,
+#leftPanel.rent-only #resetParamBtn,
+#leftPanel.rent-only #areaHint {
+  display: none !important;
+}
+#leftPanel.rent-only #rentSimPanel { display: block !important; }
+#rentSimPanel .run-hint { margin: 8px 0 10px; }
+#rentSimPanel #rentRunBtn { width: 100%; }
+
+/* 参数页顶部安全区：标题不再悬空 */
+body[data-mtab="sim"][data-mscreen="params"] #leftPanel {
+  padding-top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+}
+body[data-mtab="sim"][data-mscreen="params"] #leftPanel .panel-head {
+  padding-top: 0 !important;
+  margin-top: 0 !important;
+}
+
+/* V20：Top 分层卡加大，不再是小标签 */
+.tier-head {
+  padding: 14px 16px !important;
+  margin: 16px 0 8px !important;
+  border-radius: 14px !important;
+}
+.tier-head b { font-size: 15.5px !important; }
+.tier-head span { font-size: 12px !important; }
+
+/* V20 修复：矢量叠加不再因为 zoom<8 被隐藏（卫星图也要能看到省界/市界） */
+body.vec-far .leaflet-provincePane-pane,
+body.vec-far .leaflet-cityPane-pane,
+body.vec-far .leaflet-countyPane-pane,
+body.vec-far .leaflet-province-pane,
+body.vec-far .leaflet-city-pane,
+body.vec-far .leaflet-county-pane {
+  display: block !important;
+}
+
+/* 旧推荐匹配面板已弃用：隐藏，避免和新推荐列表叠在一起 */
+#mMatchBox { display: none !important; }

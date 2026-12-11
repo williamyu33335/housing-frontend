@@ -490,7 +490,7 @@
       p.id = "jwSettings";
       document.body.appendChild(p);
     }
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V19.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V20.0.0";
     var collectOn = !(window.JWCollect && !window.JWCollect.enabled());
     var user = window.JWAuth && window.JWAuth.user();
     var accountLine = user ? ((user.phone_masked || "") + " · 已登录") : "未登录 · 本机";
@@ -667,7 +667,7 @@
     var ha = window.HousingApp || {};
     var city = ha.currentCity || null;
     var res = ha.currentResult || null;
-    var ver = ($("appBadge") && $("appBadge").textContent) || "V19.0.0";
+    var ver = ($("appBadge") && $("appBadge").textContent) || "V20.0.0";
     var prof = getProfile();
     var favs = readList("jw_favs");
     var his = readList("jw_history");

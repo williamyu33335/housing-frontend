@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="app-version" content="V19.0.0">
+  <meta name="app-version" content="V20.0.0">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,14 +65,27 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V19.0.0</div>
+  <div id="appBadge">V20.0.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V19.0.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V20.0.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
+    </div>
+
+    <!-- V20：先把人生处境选清楚，再决定填哪套参数 -->
+    <div class="life-pick" id="lifePick" role="tablist">
+      <button type="button" class="life-btn on" data-life="rent-buy">
+        <b>无房要买</b><small>先租后买</small>
+      </button>
+      <button type="button" class="life-btn" data-life="own-buy">
+        <b>有房再买</b><small>二套/换房</small>
+      </button>
+      <button type="button" class="life-btn" data-life="rent-only">
+        <b>只租房</b><small>不买房</small>
+      </button>
     </div>
 
     <!-- 🏠 V8.2 新房 / 二手房：两套交易成本口径 -->
@@ -392,6 +405,54 @@
     <div class="m-scroll-jump">
       <button type="button" data-scrolljump="top" aria-label="回到顶部">↑</button>
       <button type="button" data-scrolljump="bottom" aria-label="到底部">↓</button>
+    </div>
+
+    <div id="rentSimPanel" class="rent-sim-panel" style="display:none;">
+      <div class="form-item">
+        <label>工作区域（通勤起点）</label>
+        <select id="rspWork"><option value="">不设置</option></select>
+      </div>
+      <div class="form-item">
+        <label>税后月收入（元）</label>
+        <input type="number" id="rspIncome" value="8000" min="0" step="100">
+      </div>
+      <div class="form-item">
+        <label>每月生活开销（元）</label>
+        <input type="number" id="rspExpense" value="2500" min="0" step="100">
+      </div>
+      <div class="form-item">
+        <label>理想套内面积（㎡）</label>
+        <input type="number" id="rspArea" value="45" min="10" step="1">
+      </div>
+      <div class="form-item">
+        <label>居室</label>
+        <select id="rspRooms">
+          <option value="">不限</option>
+          <option value="1">1 室</option>
+          <option value="2">2 室</option>
+          <option value="3">3 室</option>
+          <option value="4">4 室</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>月租预算（元，留空按收入 30% 建议）</label>
+        <input type="number" id="rspBudget" min="0" step="100" placeholder="自动建议">
+      </div>
+      <div class="form-item">
+        <label>单程通勤上限（分钟）</label>
+        <input type="number" id="rspCommute" value="30" min="5" step="5">
+      </div>
+      <div class="form-item">
+        <label>租赁方式</label>
+        <select id="rspType">
+          <option value="">不限</option>
+          <option value="整租">整租</option>
+          <option value="合租">合租</option>
+          <option value="独栋公寓">独栋公寓</option>
+        </select>
+      </div>
+      <div class="run-hint">评分 = 预算匹配 35% + 面积匹配 25% + 通勤 25% + 户型 15%；通勤暂按区中心估算。</div>
+      <button type="button" id="rentRunBtn">查看推荐租房 →</button>
     </div>
 
     <button id="runBtn">开始深度推演</button>

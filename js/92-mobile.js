@@ -2865,13 +2865,23 @@
         var budgetScore = budget > 0
           ? Math.max(0, 100 - Math.abs(rent - budget) / budget * 100)
           : 60;
+        var ideal = Number(rentState.area) || 45;
+        var area = Number(x.area_sqm) || ideal;
+        var areaScore = Math.max(0, 100 - Math.abs(area - ideal) / ideal * 100);
         var commuteScore = 55;
         if (rentState.work) {
           var c = rentCenterOf(x.district_text, x.city_code);
           var km = c ? rentKm(rentState.work, c) : null;
           if (km != null) commuteScore = Math.max(0, 100 - km * 2.2);
         }
-        var score = 0.55 * budgetScore + 0.45 * commuteScore;
+        if (rentState.maxCommute > 0) {
+          var minutes = (100 - commuteScore) / 2.2 * 2;
+          if (minutes > rentState.maxCommute) commuteScore *= 0.35;
+        }
+        var roomScore = rentState.rooms
+          ? (String(x.bedrooms) === String(rentState.rooms) ? 100 : 55)
+          : 80;
+        var score = 0.35 * budgetScore + 0.25 * areaScore + 0.25 * commuteScore + 0.15 * roomScore;
         x.rec_score = Math.round(score * 10) / 10;
         x.rec_stars = Math.round(Math.max(0, Math.min(5, score / 20)) * 10) / 10;
         x.rec_tier = score >= 85 ? "Top0" : score >= 75 ? "Top1" : score >= 65 ? "Top2" : "Top3";
@@ -2970,79 +2980,95 @@
         });
       }
 
-      function openRentSim(presetBudget) {
-        var ui = window.JWUI;
-        if (!ui) return;
+      var lifeMode = "rent-buy";
+
+      function setLife(mode) {
+        lifeMode = mode === "rent-only" ? "rent-only" : (mode === "own-buy" ? "own-buy" : "rent-buy");
+        document.querySelectorAll("#lifePick [data-life]").forEach(function (b) {
+          b.classList.toggle("on", b.getAttribute("data-life") === lifeMode);
+        });
+        var panel = $("leftPanel");
+        if (panel) panel.classList.toggle("rent-only", lifeMode === "rent-only");
+        var rp = $("rentSimPanel");
+        if (rp) rp.style.display = lifeMode === "rent-only" ? "block" : "none";
+      }
+
+      function initRentFields() {
+        var sel = $("rspWork");
+        if (!sel || sel.dataset.ready) return;
         var code = ((window.HousingApp || {}).currentCity || {}).code || "450100";
         var cache = window.__workDistricts || (window.__workDistricts = {});
-        if (!cache[code]) {
-          fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/" + code + "/districts")
-            .then(function (r) { return r.json(); })
-            .then(function (j) { cache[code] = (j && j.data) || []; openRentSim(presetBudget); })
-            .catch(function () { cache[code] = []; openRentSim(presetBudget); });
-          return;
-        }
-        var ds = cache[code] || [];
-        var picked = rentState.work && rentState.work.name ? rentState.work.name : "";
-        var rooms = rentState.rooms || "";
-        var budget = presetBudget || rentState.budget || 2000;
-        ui.show(
-          "<h3>租房推演</h3><p class=\"m-sub\">先定工作地点和月租预算，我们给租房房源打分排序。</p>" +
-          '<div class="rs-block"><b>工作区域</b><div class="rs-chips" id="rsWork">' +
-          '<button type="button" class="rs-chip' + (picked ? "" : " on") + '" data-w="">不限</button>' +
-          ds.map(function (d) {
-            return '<button type="button" class="rs-chip' + (picked === d.name ? " on" : "") +
-              '" data-w="' + esc(d.name) + '" data-lat="' + d.lat + '" data-lng="' + d.lng + '">' +
-              esc(d.name) + "</button>";
-          }).join("") + "</div></div>" +
-          '<label class="jw-field">月租预算（元）<input type="number" id="rsBudget" min="0" step="100" value="' + budget + '"></label>' +
-          '<div class="rs-block"><b>户型</b><div class="rs-chips" id="rsRooms">' +
-          ["", "1", "2", "3"].map(function (r) {
-            return '<button type="button" class="rs-chip' + (String(rooms) === r ? " on" : "") +
-              '" data-r="' + r + '">' + (r ? r + " 室" : "不限") + "</button>";
-          }).join("") + "</div></div>" +
-          '<p class="m-note">评分 = 预算匹配 55% + 通勤 45%；通勤暂按“工作区中心 → 房源所在区中心”估算（租房暂无坐标）。</p>' +
-          '<div class="m-actions"><button type="button" class="m-btn" id="rsGo">查看推荐租房 →</button></div>'
-        );
-        var work = picked ? rentState.work : null;
-        document.querySelectorAll("#jwModal [data-w]").forEach(function (b) {
-          b.onclick = function () {
-            document.querySelectorAll("#jwModal [data-w]").forEach(function (x) { x.classList.remove("on"); });
-            b.classList.add("on");
-            if (!b.getAttribute("data-w")) { work = null; return; }
-            work = { name: b.getAttribute("data-w"),
-                     lat: Number(b.getAttribute("data-lat")),
-                     lng: Number(b.getAttribute("data-lng")) };
-          };
-        });
-        var pickedRooms = rooms;
-        document.querySelectorAll("#jwModal [data-r]").forEach(function (b) {
-          b.onclick = function () {
-            document.querySelectorAll("#jwModal [data-r]").forEach(function (x) { x.classList.remove("on"); });
-            b.classList.add("on");
-            pickedRooms = b.getAttribute("data-r");
-          };
-        });
-        var go = document.getElementById("rsGo");
-        if (!go) return;
-        go.onclick = function () {
-          var bi = document.getElementById("rsBudget");
-          rentState.work = work;
-          rentState.budget = bi ? Number(bi.value) || 0 : 0;
-          rentState.rooms = pickedRooms || "";
-          rentState.rec = true;
-          rentState.district = "";
-          rentState.type = "";
-          rentState.q = "";
-          ui.close();
-          setListSeg("rent");
-          loadRent(true);
-          if ($("mListSub")) {
-            $("mListSub").textContent = "按 " + (rentState.budget || "不限") + " 元/月 · " +
-              (work ? work.name : "不限区域") + " 推荐排序";
-          }
+        var fill = function () {
+          var ds = cache[code] || [];
+          sel.innerHTML = '<option value="">不设置（按市中心估算）</option>' + ds.map(function (d) {
+            return '<option value="' + esc(d.name) + '" data-lat="' + d.lat + '" data-lng="' + d.lng + '">' +
+              esc(d.name) + "</option>";
+          }).join("");
+          sel.dataset.ready = "1";
         };
+        if (cache[code]) { fill(); return; }
+        fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/" + code + "/districts")
+          .then(function (r) { return r.json(); })
+          .then(function (j) { cache[code] = (j && j.data) || []; fill(); })
+          .catch(function () { cache[code] = []; fill(); });
       }
+
+      function openRentSim(presetBudget) {
+        setTab("sim");
+        setScreen("params");
+        setLife("rent-only");
+        initRentFields();
+        if (presetBudget) {
+          var b = $("rspBudget");
+          if (b) b.value = Math.round(presetBudget);
+        }
+      }
+
+      function runRentSim() {
+        var income = Number(($("rspIncome") || {}).value) || 0;
+        var expense = Number(($("rspExpense") || {}).value) || 0;
+        var budgetEl = $("rspBudget");
+        var budget = budgetEl ? Number(budgetEl.value) || 0 : 0;
+        if (!budget && income > 0) {
+          var suggest = Math.min(income * 0.3, Math.max(500, income - expense - 500));
+          budget = Math.round(suggest / 100) * 100;
+        }
+        var workSel = $("rspWork");
+        var opt = workSel && workSel.options[workSel.selectedIndex];
+        rentState.work = opt && opt.value
+          ? { name: opt.value, lat: Number(opt.getAttribute("data-lat")), lng: Number(opt.getAttribute("data-lng")) }
+          : null;
+        rentState.budget = budget;
+        rentState.area = Number(($("rspArea") || {}).value) || 45;
+        rentState.rooms = ($("rspRooms") || {}).value || "";
+        rentState.maxCommute = Number(($("rspCommute") || {}).value) || 0;
+        rentState.type = ($("rspType") || {}).value || "";
+        rentState.district = "";
+        rentState.q = "";
+        rentState.rec = true;
+        setTab("list");
+        setListSeg("rent");
+        loadRent(true);
+        if ($("mListSub")) {
+          $("mListSub").textContent = "按 " + (budget || "不限") + " 元/月 · " +
+            (rentState.area || "") + "㎡ · " + (rentState.rooms ? rentState.rooms + " 室" : "户型不限");
+        }
+        if (window.HousingApp && window.HousingApp.toast) {
+          window.HousingApp.toast(income > 0
+            ? "按收入 " + Math.round(income) + "、预算 " + budget + " 元排好了"
+            : "按预算 " + budget + " 元排好了");
+        }
+      }
+
+      (function bindLife() {
+        var box = $("lifePick");
+        if (box) box.addEventListener("click", function (e) {
+          var b = e.target.closest ? e.target.closest("[data-life]") : null;
+          if (b) setLife(b.getAttribute("data-life"));
+        });
+        var rb = $("rentRunBtn");
+        if (rb) rb.onclick = runRentSim;
+      })();
 
       function openRentDetail(x) {
         if (!x) return;
@@ -3097,48 +3123,54 @@
       }
 
       function openRentFilter(kind) {
-        var ui = window.JWUI;
-        if (!ui) return;
-        var title = kind === "district" ? "区域" : kind === "rent" ? "租金" : kind === "rooms" ? "户型" : kind === "type" ? "方式" : "排序";
-        var opts = [];
-        var cur = "";
-        if (kind === "district") {
-          cur = rentState.district;
-          opts = [{ v: "", l: "不限" }].concat((rentFacetsCache && rentFacetsCache.districts || []).map(function (d) {
-            return { v: d.name, l: d.name + "（" + d.n + "）" };
-          }));
-        } else if (kind === "rent") {
-          cur = rentState.min + "-" + rentState.max;
-          opts = RENT_BANDS.map(function (b) { return { v: b.min + "-" + b.max, l: b.label }; });
-        } else if (kind === "rooms") {
-          cur = rentState.rooms;
-          opts = [{ v: "", l: "不限" }, { v: "1", l: "1 室" }, { v: "2", l: "2 室" }, { v: "3", l: "3 室" }, { v: "4", l: "4 室+" }];
-        } else if (kind === "type") {
-          cur = rentState.type;
-          opts = [{ v: "", l: "不限" }].concat((rentFacetsCache && rentFacetsCache.rent_types || []).map(function (t) {
-            return { v: t.name, l: t.name + "（" + t.n + "）" };
-          }));
-        } else {
-          cur = rentState.sort;
-          opts = [{ v: "default", l: "最新" }, { v: "priceAsc", l: "租金从低到高" }, { v: "priceDesc", l: "租金从高到低" }, { v: "areaDesc", l: "面积从大到小" }];
-        }
-        ui.show("<h3>" + title + "</h3><p class=\"m-sub\">选完立即生效。</p><div class=\"lf-grid\">" +
-          opts.map(function (o) {
-            return '<button type="button" class="lf-chip' + (String(o.v) === String(cur) ? " on" : "") +
-              '" data-rv="' + esc(o.v) + '">' + esc(o.l) + "</button>";
-          }).join("") + "</div>");
-        document.querySelectorAll("#jwModal [data-rv]").forEach(function (b) {
-          b.onclick = function () {
-            var v = b.getAttribute("data-rv");
-            if (kind === "district") rentState.district = v;
-            else if (kind === "rent") { var p = v.split("-"); rentState.min = Number(p[0]) || 0; rentState.max = Number(p[1]) || 0; }
-            else if (kind === "rooms") rentState.rooms = v;
-            else if (kind === "type") rentState.type = v;
-            else rentState.sort = v;
-            ui.close();
+        var F = window.JWFilter;
+        if (!F) return;
+        var bands = RENT_BANDS.filter(function (b) { return b.label !== "不限"; });
+        var st = {
+          rDistrict: rentState.district || "",
+          rBand: (rentState.min || rentState.max) ? (rentState.min + "-" + rentState.max) : "",
+          rRooms: rentState.rooms || "",
+          rType: rentState.type || "",
+          rSort: rentState.sort || "default"
+        };
+        var ds = (rentFacetsCache && rentFacetsCache.districts) || [];
+        F.open({
+          state: st,
+          title: "租房筛选",
+          build: function () {
+            return [
+              { type: "chips", key: "rDistrict", label: "区域", multi: false,
+                options: [{ v: "", t: "不限" }].concat(ds.map(function (d) {
+                  return { v: d.name, t: d.name + "（" + d.n + "）" };
+                })) },
+              { type: "chips", key: "rBand", label: "月租", multi: false,
+                options: [{ v: "", t: "不限" }].concat(bands.map(function (b) {
+                  return { v: b.min + "-" + b.max, t: b.label };
+                })) },
+              { type: "chips", key: "rRooms", label: "户型", multi: false,
+                options: [{ v: "", t: "不限" }, { v: "1", t: "1 室" }, { v: "2", t: "2 室" },
+                          { v: "3", t: "3 室" }, { v: "4", t: "4 室+" }] },
+              { type: "chips", key: "rType", label: "方式", multi: false,
+                options: [{ v: "", t: "不限" }, { v: "整租", t: "整租" }, { v: "合租", t: "合租" },
+                          { v: "独栋公寓", t: "独栋公寓" }] },
+              { type: "chips", key: "rSort", label: "排序", multi: false,
+                options: [{ v: "default", t: "最新" }, { v: "priceAsc", t: "租金从低到高" },
+                          { v: "priceDesc", t: "租金从高到低" }, { v: "areaDesc", t: "面积从大到小" }] }
+            ];
+          },
+          onConfirm: function (c) {
+            rentState.district = c.rDistrict || "";
+            if (c.rBand) {
+              var pp = String(c.rBand).split("-");
+              rentState.min = Number(pp[0]) || 0;
+              rentState.max = Number(pp[1]) || 0;
+            } else { rentState.min = 0; rentState.max = 0; }
+            rentState.rooms = c.rRooms || "";
+            rentState.type = c.rType || "";
+            rentState.sort = c.rSort || "default";
             loadRent(true);
             paintRentFilterLabels();
-          };
+          }
         });
       }
 
