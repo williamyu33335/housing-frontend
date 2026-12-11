@@ -2454,11 +2454,12 @@
           (x.block ? " · " + esc(x.block) : "") + "</span><span>" +
           (x.geo_approximate ? "区位中心" : "精确坐标") +
           (x.price_suspect ? " · 单价存疑" : "") + "</span></div>" +
-          (x.rec_score
+          (x.rec_index != null
             ? '<div class="m-rec"><span class="m-rec-stars">' +
               "★".repeat(Math.max(1, Math.round(Number(x.rec_stars) || 0))) +
               "☆".repeat(Math.max(0, 5 - Math.round(Number(x.rec_stars) || 0))) +
-              '</span><span class="m-rec-score">推荐 ' + x.rec_score + " 分</span></div>"
+              '</span><span class="m-rec-obj">评分 ' + (x.objective_score != null ? x.objective_score : "--") + "</span>" +
+              '<span class="m-rec-score">推荐指数 ' + x.rec_index + "</span></div>"
             : "") +
           "</div></div>";
       }
@@ -2468,7 +2469,9 @@
           Top0: ["Top 0 · 强推荐", "综合最合适，先看这几套"],
           Top1: ["Top 1 · 优先考虑", "预算/通勤/配套都比较顺"],
           Top2: ["Top 2 · 可看", "有亮点，也有取舍"],
-          Top3: ["Top 3 · 其他", "不一定最合适，但可以对比"]
+          Top3: ["Top 3 · 备选", "可以对比，不必优先"],
+          Top4: ["Top 4 · 一般", "合适度一般，谨慎考虑"],
+          Top5: ["Top 5 · 不优先", "目前条件不太匹配"]
         };
         const m = map[tier] || [tier, ""];
         return '<div class="tier-head tier-' + tier + '"><b>' + m[0] + "</b><span>" + m[1] + "</span></div>";
@@ -2482,7 +2485,8 @@
           '<span class="promo-badge">新人第一步</span>' +
           "<b>还在纠结？让推演直接给你答案</b>" +
           "<span>填收入、首付、租几年，算完 30 年账，直接告诉你最适合的 3 套，还差多少钱。</span>" +
-          "<em>免费推演，3 分钟出结果 →</em></div></button>";
+          "<em>免费推演，3 分钟出结果 →</em>" +
+          "<span class='promo-free'>平台自带算法功能 · 不需要付费使用</span></div></button>";
       }
 
       function insertPromoCards(box, mode) {
@@ -2709,6 +2713,33 @@
         if (newCnt) newCnt.textContent = hits.length + " 个楼盘";
         // 两个页签共用一行副标题：只有当前在看「新房」时才由这里改，否则会把二手房那行覆盖掉
         if (listSeg === "new") $("mListSub").textContent = "共 " + hits.length + " 个在售楼盘 · 参考价（不是成交价）";
+        // V21：推荐排序也覆盖新房（用预算 + 通勤；新房暂无 POI 评分，标"参考"）
+        if (lf.sort === "recommend" && lf.work && hits.length) {
+          const budget = Number(lf.budgetWan) || 0;
+          hits.forEach(function (p) {
+            const tt = projectTotal(p);
+            const total = Number(tt.min) || 0;
+            const budgetScore = budget > 0 && total > 0
+              ? Math.max(0, 100 - Math.abs(total - budget) / budget * 100) : 60;
+            let commute = 55;
+            if (p.lat && p.lng) {
+              const km = rentKm(lf.work, { lat: p.lat, lng: p.lng });
+              if (km != null) commute = Math.max(0, 100 - km * 2.2);
+            }
+            p.__rec = Math.round((0.60 * budgetScore + 0.40 * commute) * 10) / 10;
+          });
+          hits.sort(function (a, b) { return b.__rec - a.__rec; });
+          const n = hits.length || 1;
+          hits.forEach(function (p, i) {
+            const pct = i / n;
+            let tier = 5;
+            [0.02, 0.07, 0.17, 0.35, 0.60].some(function (edge, k) {
+              if (pct < edge) { tier = k; return true; }
+              return false;
+            });
+            p.__tier = "Top" + tier;
+          });
+        }
         mProjectRows = hits;
         if (!hits.length) {
           box.innerHTML = '<div class="m-sect"><span>🏗 新房在售楼盘</span></div>' +
@@ -2726,7 +2757,9 @@
               ? window.JWAssets.project(p.loupan_id) : "";
             const ustat = Object.keys(p.unit_status || {})
               .filter((k) => k && k !== "在售");
-            return '<div class="m-lcard m-proj" data-proj="' + i + '">' +
+            return (p.__tier && (i === 0 || mProjectRows[i - 1].__tier !== p.__tier)
+                ? tierHeaderHtml(p.__tier) : "") +
+              '<div class="m-lcard m-proj" data-proj="' + i + '">' +
               '<div class="m-lcover"><div class="m-lcover-ph"><span>🏗</span><i>楼盘图待上传</i></div>' +
               (cov ? '<img loading="lazy" src="' + cov + '" alt="楼盘图" onerror="this.remove()">' : "") +
               "</div>" +
@@ -2741,6 +2774,9 @@
               (p.block ? " · " + esc(p.block) : "") +
               (p.property_type === "别墅" ? " · 别墅" : "") + "</span>" +
               "<span>" + ((p.huxing || []).length ? (p.huxing || []).length + " 个户型" : (p.open_date || "在售")) + "</span></div>" +
+              (p.__rec != null
+                ? '<div class="m-rec"><span class="m-rec-score">推荐指数 ' + p.__rec + "（新房参考）</span></div>"
+                : "") +
               "</div></div>";
           }).join("") +
           (hits.length > 60
@@ -2882,9 +2918,9 @@
           ? (String(x.bedrooms) === String(rentState.rooms) ? 100 : 55)
           : 80;
         var score = 0.35 * budgetScore + 0.25 * areaScore + 0.25 * commuteScore + 0.15 * roomScore;
-        x.rec_score = Math.round(score * 10) / 10;
+        x.rec_index = Math.round(score * 10) / 10;
+        x.rec_score = x.rec_index;
         x.rec_stars = Math.round(Math.max(0, Math.min(5, score / 20)) * 10) / 10;
-        x.rec_tier = score >= 85 ? "Top0" : score >= 75 ? "Top1" : score >= 65 ? "Top2" : "Top3";
         return x;
       }
 
@@ -2911,11 +2947,11 @@
           (tags ? '<div class="m-ltags">' + tags + "</div>" : "") +
           '<div class="m-lcard-foot"><span>📍 ' + esc(x.district_text || "区域未知") +
           (x.block ? " · " + esc(x.block) : "") + "</span><span>" + esc(x.source_platform || "") + "</span></div>" +
-          (x.rec_score
+          (x.rec_index != null
             ? '<div class="m-rec"><span class="m-rec-stars">' +
               "★".repeat(Math.max(1, Math.round(Number(x.rec_stars) || 0))) +
               "☆".repeat(Math.max(0, 5 - Math.round(Number(x.rec_stars) || 0))) +
-              '</span><span class="m-rec-score">推荐 ' + x.rec_score + " 分</span></div>"
+              '</span><span class="m-rec-score">推荐指数 ' + x.rec_index + "</span></div>"
             : "") +
           "</div></div>";
       }
@@ -2961,7 +2997,17 @@
           rentState.total = Number(j.total) || 0;
           var incoming = j.items || [];
           if (rentState.rec) {
-            incoming = incoming.map(rentScore).sort(function (a, b) { return b.rec_score - a.rec_score; });
+            incoming = incoming.map(rentScore).sort(function (a, b) { return b.rec_index - a.rec_index; });
+            var n2 = incoming.length || 1;
+            incoming.forEach(function (x, i) {
+              var pct = i / n2;
+              var tier = 5;
+              [0.02, 0.07, 0.17, 0.35, 0.60].some(function (edge, k) {
+                if (pct < edge) { tier = k; return true; }
+                return false;
+              });
+              x.rec_tier = "Top" + tier;
+            });
           }
           rentState.items = reset ? incoming : rentState.items.concat(incoming);
           var cnt = $("mSegRentCount");
@@ -2979,6 +3025,24 @@
           if (box) box.innerHTML = '<div class="m-empty">租房接口没通<br><span style="font-size:12px;">' + esc(e.message || "网络") + "</span></div>";
         });
       }
+
+      // 参数输入框里按回车只是确认输入，绝不自动开始推演
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        var t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest("#leftPanel") && (t.tagName === "INPUT" || t.tagName === "SELECT")) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (t.tagName === "INPUT") t.blur();
+        }
+      }, true);
+
+      // 手机 WebView 禁止页面缩放（地图内部的缩放仍交给 Leaflet）
+      ["gesturestart", "gesturechange", "gestureend"].forEach(function (ev) {
+        document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
+      });
+      document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
 
       var lifeMode = "rent-buy";
 
@@ -3602,6 +3666,7 @@
         onListings: onListings,
         openListing: openListingCard,
         openMatchPanel: openMatchPanel,
+        openRentSim: openRentSim,
         setArc: setArc,
         get tab() { return tab; },
         get screen() { return screen; }

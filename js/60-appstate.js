@@ -77,11 +77,17 @@
         f.className = "match-footer";
         f.innerHTML =
           '<div class="mf-hint">看完这些，想让系统按你现在的参数重新挑一遍？</div>' +
-          '<button type="button" class="mf-btn" id="matchFooterBtn">根据目前情况，查看最推荐的房子 →</button>';
+          '<button type="button" class="mf-btn mf-buy" id="matchFooterBtn">根据目前情况，查看最推荐的房子 →</button>' +
+          '<button type="button" class="mf-btn mf-rent" id="matchRentBtn">根据目前情况，查看最推荐租的房子 →</button>';
         const btn = f.querySelector("#matchFooterBtn");
         if (btn) btn.onclick = function () {
           if (window.MApp && window.MApp.openMatchPanel) window.MApp.openMatchPanel();
           else if (typeof showToast === "function") showToast("房源匹配还没准备好，稍后再试");
+        };
+        const rentBtn = f.querySelector("#matchRentBtn");
+        if (rentBtn) rentBtn.onclick = function () {
+          if (window.MApp && window.MApp.openRentSim) window.MApp.openRentSim();
+          else if (typeof showToast === "function") showToast("租房推荐还没准备好，稍后再试");
         };
       }
       // 永远保持在面板最末：arrangeResult 会把假设说明挪到最后，这里跟着再挪一次
@@ -287,9 +293,9 @@
           const src = document.documentElement.dataset.citySource === "db" ? "库" : "内置";
           document.documentElement.dataset.citySourceLabel = src;
           const badge = document.getElementById("appBadge");
-          if (badge) badge.textContent = `V20.0.0 · ${src}`;
+          if (badge) badge.textContent = `V21.0.0 · ${src}`;
           const chip = document.querySelector(".ver-chip");
-          if (chip) chip.textContent = `V20.0.0 · ${src}`;
+          if (chip) chip.textContent = `V21.0.0 · ${src}`;
         })();
 
         const nn = CITY_DB.find(c => c.code === "450100");
