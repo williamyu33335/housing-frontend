@@ -3068,22 +3068,34 @@
 
       function initRentFields() {
         var sel = $("rspWork");
-        if (!sel || sel.dataset.ready) return;
+        if (!sel) return;
         var code = ((window.HousingApp || {}).currentCity || {}).code || "450100";
         var cache = window.__workDistricts || (window.__workDistricts = {});
-        var fill = function () {
-          var ds = cache[code] || [];
+        var fill = function (ds) {
+          ds = ds || [];
           sel.innerHTML = '<option value="">不设置（按市中心估算）</option>' + ds.map(function (d) {
             return '<option value="' + esc(d.name) + '" data-lat="' + d.lat + '" data-lng="' + d.lng + '">' +
               esc(d.name) + "</option>";
           }).join("");
-          sel.dataset.ready = "1";
+          sel.dataset.ready = ds.length ? "1" : "";
         };
-        if (cache[code]) { fill(); return; }
+        if (cache[code] && cache[code].length) { fill(cache[code]); return; }
         fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/" + code + "/districts")
           .then(function (r) { return r.json(); })
-          .then(function (j) { cache[code] = (j && j.data) || []; fill(); })
-          .catch(function () { cache[code] = []; fill(); });
+          .then(function (j) {
+            var ds = (j && j.data) || [];
+            if (!ds.length && code !== "450100") {
+              return fetch(((window.HousingApp || {}).apiHost || "") + "/api/cities/450100/districts")
+                .then(function (r2) { return r2.json(); })
+                .then(function (j2) { return (j2 && j2.data) || []; });
+            }
+            return ds;
+          })
+          .then(function (ds) {
+            cache[code] = ds || [];
+            fill(cache[code]);
+          })
+          .catch(function () { fill([]); });
       }
 
       function openRentSim(presetBudget) {

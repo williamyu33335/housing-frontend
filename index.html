@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="theme-color" content="#f4f6fb">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="app-version" content="V21.2.0">
+  <meta name="app-version" content="V21.3.0">
   <!-- V14 主题要在第一帧之前生效：否则浅色用户会先看到一帧深色。 -->
   <script>
     (function () {
@@ -65,13 +65,13 @@
   </div>
 
   <div id="map"></div>
-  <div id="appBadge">V21.2.0</div>
+  <div id="appBadge">V21.3.0</div>
   <div id="errBanner"></div>
   <div class="map-hint" id="mapHint">🛰️ 点省份进去 → 点城市看区县 → 点片区。也可以直接点右上角「换城市」。</div>
 
   <div class="glass-panel" id="leftPanel">
     <div class="panel-head">
-      <h2>仿真参数配置 <span class="ver-chip">V21.2.0</span></h2>
+      <h2>仿真参数配置 <span class="ver-chip">V21.3.0</span></h2>
       <button class="panel-close" onclick="hidePanel('leftPanel')" title="收起面板">✕</button>
     </div>
 
@@ -452,7 +452,14 @@
         </select>
       </div>
       <div class="run-hint">评分 = 预算匹配 35% + 面积匹配 25% + 通勤 25% + 户型 15%；通勤暂按区中心估算。</div>
-      <button type="button" id="rentRunBtn">查看推荐租房 →</button>
+      <button type="button" id="rentRunBtn" class="rent-go-card">
+        <span class="rg-icon">🔑</span>
+        <span class="rg-copy">
+          <b>生成我的租房推荐</b>
+          <small>按预算、面积、通勤排好 Top 房源，直接看</small>
+        </span>
+        <span class="rg-arrow">→</span>
+      </button>
     </div>
 
     <button id="runBtn">开始深度推演</button>

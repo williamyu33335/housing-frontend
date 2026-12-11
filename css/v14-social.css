@@ -1567,3 +1567,53 @@ body[data-mtab="sim"][data-mscreen="result"] #rightPanel .panel-head {
   padding-top: 0 !important;
   margin-top: 0 !important;
 }
+
+/* V21.3：参数页滚动时标题会悬空——取消 sticky，跟着内容滚 */
+body[data-mtab="sim"][data-mscreen="params"] #leftPanel .panel-head {
+  position: static !important;
+  background: transparent !important;
+}
+
+/* 租房推演的「查看推荐」改成卡片入口 */
+.rent-go-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 14px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0f9b8e, #2b8cc8);
+  color: #fff;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(15, 130, 140, .28);
+}
+.rg-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: rgba(255, 255, 255, .18);
+}
+.rg-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rg-copy b { font-size: 15px; }
+.rg-copy small { font-size: 11.5px; opacity: .9; }
+.rg-arrow {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, .22);
+  font-size: 16px;
+  font-weight: 800;
+}
