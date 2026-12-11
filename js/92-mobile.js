@@ -2500,9 +2500,11 @@
         });
         box.querySelectorAll("[data-promo]").forEach(function (b) {
           b.onclick = function () {
-            if (mode === "rent") { openRentSim(); return; }
+            // 租房列表里的推演卡：先按"无房要租（先租后买）"进推演，
+            // 不是直接进纯租模式——租客也可能是未来买家。
             setTab("sim");
             setScreen("params");
+            if (mode === "rent") setLife("rent-buy");
           };
         });
       }
@@ -3205,7 +3207,12 @@
         document.body.classList.add("listing-open");
         body.scrollTop = 0;
         body.querySelectorAll("[data-promo-detail]").forEach(function (b) {
-          b.onclick = function () { closeListingPage(); openRentSim(); };
+          b.onclick = function () {
+            closeListingPage();
+            setTab("sim");
+            setScreen("params");
+            setLife("rent-buy");
+          };
         });
       }
 
